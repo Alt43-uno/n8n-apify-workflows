@@ -1,0 +1,624 @@
+{
+  "name": "Track Python package releases in Google Sheets with RSS and Apify",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "070696cf-db11-5174-8e8a-3aeb5f6d3958",
+      "name": "Manual test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1700,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"spreadsheetId\": \"\",\n  \"allowedLinkHosts\": [\n    \"pypi.org\"\n  ],\n  \"feeds\": [\n    \"https://pypi.org/rss/project/apify/releases.xml\",\n    \"https://pypi.org/rss/project/crawlee/releases.xml\"\n  ],\n  \"maxItems\": 5,\n  \"include\": [],\n  \"exclude\": [],\n  \"since\": \"\"\n}",
+        "options": {}
+      },
+      "id": "bdcf22ae-a357-5497-8a3b-7d1032e199e8",
+      "name": "Feed settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1450,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { feeds, include = [], exclude = [], since = '', maxItems } = $input.first().json;\nif (!Array.isArray(feeds) || feeds.length < 1 || feeds.length > 20 ||\n    feeds.some(s => typeof s !== 'string' || !/^https:\\/\\/[^\\s/@]+(?:\\/[^\\s]*)?$/.test(s) || s.length > 4096)) {\n  throw new Error('Provide 1 to 20 public HTTPS feed URLs in Feed settings.');\n}\nif (![include, exclude].every(a => Array.isArray(a) && a.length <= 20 &&\n    a.every(s => typeof s === 'string' && s.trim() && s.length <= 100))) {\n  throw new Error('Use arrays with up to 20 nonempty words or phrases for include and exclude.');\n}\nif (!Number.isInteger(maxItems) || maxItems < 1 || maxItems > 5) {\n  throw new Error('Set maxItems between 1 and 5 to stay within the example budget.');\n}\nif (typeof since !== 'string' || (since && (!/^\\d{4}-\\d\\d-\\d\\d$/.test(since) ||\n    !Number.isFinite(Date.parse(since)) || new Date(since).toISOString().slice(0, 10) !== since))) {\n  throw new Error('Use a valid UTC date in YYYY-MM-DD format for since, or leave it empty.');\n}\nconst { spreadsheetId, allowedLinkHosts } = $input.first().json;\nif (typeof spreadsheetId !== 'string' || !/^[A-Za-z0-9_-]{20,100}$/.test(spreadsheetId)) {\n  throw new Error('Paste the spreadsheet ID, without the URL, in Feed settings.');\n}\nconst host = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/;\nif (!Array.isArray(allowedLinkHosts) || allowedLinkHosts.length > 20 ||\n    allowedLinkHosts.some(h => typeof h !== 'string' || !host.test(h))) {\n  throw new Error('Use lowercase public domain names without ports for allowedLinkHosts.');\n}\nfor (const feed of feeds) {\n  const parts = /^https:\\/\\/([^/]+)(?:\\/[a-zA-Z0-9._~/-]*)?$/.exec(feed);\n  if (!parts || !host.test(parts[1])) throw new Error('Use plain public HTTPS feed paths without parameters.');\n}\nreturn [{json: {spreadsheetId, allowedLinkHosts, feeds, include, exclude, since, maxItems}}];"
+      },
+      "id": "af700920-1bdc-5c54-a23a-0bef3de38a05",
+      "name": "Validate settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1200,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $json.spreadsheetId }}/values/Releases!A:G?valueRenderOption=FORMULA",
+        "authentication": "predefinedCredentialType",
+        "options": {
+          "timeout": 85000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": false
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "nodeCredentialType": "googleSheetsOAuth2Api"
+      },
+      "id": "4660db97-1b1a-5b9a-9522-307cbfa03a4c",
+      "name": "Read Releases",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -950,
+        170
+      ],
+      "retryOnFail": false,
+      "notes": "Choose your Google Sheets OAuth2 API credential here and on the other Sheets request."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { spreadsheetId, allowedLinkHosts, feeds, include, exclude, since, maxItems } = $('Validate settings').first().json;\nconst rows = $input.first().json.values;\nconst columns = 'entry_id,published_utc,source,title,release_url,summary,apify_run'.split(',');\nif (!Array.isArray(rows) || !Array.isArray(rows[0]) || rows[0].length !== columns.length ||\n    columns.some((name,i) => rows[0][i] !== name)) throw new Error('Check the Releases tab header against sample.csv.');\nconst seen = rows.slice(1).map((row,i) => {\n  if (!Array.isArray(row) || typeof row[0] !== 'string' || !/^rss:[a-f0-9]{64}$/.test(row[0]) ||\n      !row[6] || row.some(cell => typeof cell === 'string' && /^[\\s\\u200B-\\u200F\\uFEFF]*[=+@-]/.test(cell))) {\n    throw new Error('Invalid ID, missing run or unsafe cell in Releases row ' + (i + 2) + '.');\n  }\n  return row[0].slice(4);\n});\nif (new Set(seen).size !== seen.length) throw new Error('Resolve duplicate entry IDs in Releases first.');\nif (seen.length + maxItems > 10000) throw new Error('Archive older rows before the 10,000-ID checkpoint limit.');\nconst input = { feeds, include, exclude, maxItems, previousState: {version:1, seen} };\nif (since) input.since = since;\nreturn [{json:{spreadsheetId, allowedLinkHosts, input}}];"
+      },
+      "id": "0bcb2442-27a2-5e04-a941-20e124799726",
+      "name": "Prepare feed input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -700,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/mndgns~rss-atom-json-feed-monitor/runs?waitForFinish=60&timeout=180&maxTotalChargeUsd=0.01",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 85000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": false
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.input) }}"
+      },
+      "id": "7d871ef0-72af-5d92-97bb-cf3dce29b654",
+      "name": "Start feed monitor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -450,
+        170
+      ],
+      "retryOnFail": false,
+      "notes": "Choose your Apify Header Auth credential here and on the four other Apify requests."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6e12b225-53a6-5754-9d1c-c742a91c4297",
+              "leftValue": "={{ ['READY', 'RUNNING'].includes($json.data?.status) && $runIndex < 3 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "236ad00e-4bb8-54ca-8c24-c396b687b7af",
+      "name": "Still running",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -200,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ encodeURIComponent($json.data.id) }}?waitForFinish=60",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 85000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": false
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "8d405368-816c-58c1-811f-311e622d9ef5",
+      "name": "Wait for same run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        50,
+        -100
+      ],
+      "retryOnFail": false,
+      "notes": "Choose your Apify Header Auth credential here and on the four other Apify requests."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const run = $input.first().json.data;\nif (run?.status !== 'SUCCEEDED') {\n  throw new Error('Feed monitor did not finish successfully. Inspect run ' + (run?.id || 'unknown') +\n    ' in Apify before retrying. Last status ' + (run?.status || 'unknown') + '.');\n}\nif (![run.id, run.defaultDatasetId, run.defaultKeyValueStoreId].every(x =>\n    typeof x === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x))) {\n  throw new Error('Expected run, dataset and key-value store IDs from Apify.');\n}\nreturn [{json:{runId:run.id, dataset:run.defaultDatasetId, store:run.defaultKeyValueStoreId}}];"
+      },
+      "id": "659614dd-4d20-531d-9eae-8ed872057f16",
+      "name": "Check completed run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        50,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/key-value-stores/{{ $json.store }}/records/OUTPUT",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": false
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "6dff8600-8d12-5537-a491-140cb41df1b9",
+      "name": "Read source report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        300,
+        170
+      ],
+      "retryOnFail": false,
+      "notes": "Choose your Apify Header Auth credential here and on the four other Apify requests."
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/key-value-stores/{{ $('Check completed run').first().json.store }}/records/state.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": false
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "658e8d74-c327-5672-a51e-1a9d73c08378",
+      "name": "Read state.json",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        550,
+        170
+      ],
+      "retryOnFail": false,
+      "notes": "Choose your Apify Header Auth credential here and on the four other Apify requests."
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/datasets/{{ $('Check completed run').first().json.dataset }}/items?format=json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "928bf5fd-a7e9-586f-aa40-38d489ada308",
+      "name": "Read new entries",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        170
+      ],
+      "retryOnFail": false,
+      "notes": "Choose your Apify Header Auth credential here and on the four other Apify requests."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { spreadsheetId, allowedLinkHosts, input } = $('Prepare feed input').first().json;\nconst { runId } = $('Check completed run').first().json;\nconst report = $('Read source report').first().json;\nconst next = $('Read state.json').first().json;\nconst items = $input.first().json.body;\nif (!Number.isInteger(report.successfulFeeds) || report.successfulFeeds < 1 || !Array.isArray(report.sources)) {\n  throw new Error('No feed succeeded. Check URL access, budget and the OUTPUT record on run ' + runId + '.');\n}\nif (!Array.isArray(items) || items.length !== report.emitted || items.length > input.maxItems) {\n  throw new Error('Dataset and OUTPUT disagree on the number of entries. Check run ' + runId + '.');\n}\nconst ids = items.map(entry => entry?.id);\nconst seen = new Set(input.previousState.seen);\nif (ids.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id) || seen.has(id)) || new Set(ids).size !== ids.length) {\n  throw new Error('The feed dataset contains duplicate, repeated or missing IDs. Check run ' + runId + '.');\n}\n// The Actor appends delivered IDs oldest first and retains the last 10,000.\nconst expected = [...input.previousState.seen, ...ids.slice().reverse()].slice(-10000);\nif (next.version !== 1 || !Array.isArray(next.seen) || next.seen.length !== expected.length ||\n    expected.some((id, i) => id !== next.seen[i])) {\n  throw new Error('The checkpoint does not match the complete dataset for run ' + runId + '.');\n}\nconst warnings = report.sources.filter(s => !['ok', 'duplicate_feed'].includes(s.status))\n  .map(s => 'Feed ' + s.sourceIndex + ' returned ' + s.status);\nif (report.deferred) warnings.push(report.deferred + ' more entries were deferred.');\nif (report.evicted) warnings.push(report.evicted + ' older IDs expired from the checkpoint.');\nconst safe = value => {\n  let text = String(value ?? '').replace(/[\\u0000-\\u001F\\u007F-\\u009F\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]/g,' ')\n    .trim().slice(0,1200).replace(/\\b(https?|ftp):\\/\\//gi,'$1[:]//');\n  return /^[=+@＝＋＠－-]/u.test(text) ? \"'\" + text : text;\n};\nlet omittedLinks = 0;\nfunction releaseLink(url) {\n  const match = typeof url === 'string' && url.length <= 2048 &&\n    /^https:\\/\\/([a-z0-9.-]+)(?:\\/[A-Za-z0-9._~/-]*)?$/.exec(url);\n  if (match && allowedLinkHosts.includes(match[1]) && !/[\\s\\\\]/.test(url)) return url;\n  if (url) omittedLinks++;\n  return '';\n}\nconst values = items.slice().reverse().map(row => [\n  'rss:' + row.id, safe(row.publishedAt), safe(row.feed), safe(row.title),\n  releaseLink(row.url), safe(row.summary), safe(runId)\n]);\nif (omittedLinks) warnings.push('Release URLs withheld — ' + omittedLinks);\nif (report.budgetLimited) warnings.push('The Actor budget reduced the requested item limit.');\nreturn [{json:{spreadsheetId, values, warnings, runId, successfulFeeds:report.successfulFeeds, deferred:report.deferred || 0}}];"
+      },
+      "id": "2f66c74a-c436-53bf-be5c-3d280c5cd01d",
+      "name": "Prepare release rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1050,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6e12b225-53a6-5754-9d1c-c742a91c4297",
+              "leftValue": "={{ $json.values.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f17ab9c1-8f67-58f5-b2dc-39ba9d6903e6",
+      "name": "Any new releases",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $json.spreadsheetId }}/values/Releases!A:G:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS&includeValuesInResponse=true",
+        "authentication": "predefinedCredentialType",
+        "options": {
+          "timeout": 85000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": false
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ majorDimension: 'ROWS', values: $json.values }) }}",
+        "nodeCredentialType": "googleSheetsOAuth2Api"
+      },
+      "id": "01384b2d-6e98-5930-991a-cd37d439f01c",
+      "name": "Append Releases",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1550,
+        20
+      ],
+      "retryOnFail": false,
+      "notes": "Choose your Google Sheets OAuth2 API credential here and on the other Sheets request."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { values, warnings, runId, successfulFeeds, deferred } = $('Prepare release rows').first().json;\nif (values.length) {\n  const updates = $input.first().json.updates;\n  const saved = updates?.updatedData?.values;\n  if (updates?.updatedRows !== values.length || !Array.isArray(saved) || saved.length !== values.length ||\n      values.some((row,i) => row.some((cell,j) => cell !== saved[i]?.[j]))) {\n    throw new Error('Unconfirmed write. Inspect Releases for run ' + runId + ' before another execution.');\n  }\n}\nreturn [{json:{status:values.length ? 'saved' : 'no_new_rows', newCount:values.length, runId, successfulFeeds, deferred, warnings}}];"
+      },
+      "id": "4cd12845-99b5-5942-a69b-4c82b82f4f20",
+      "name": "Delivery report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1810,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1 · Prepare a dedicated Releases tab\nImport the sample.csv header in A1. Leave A:G untouched after setup. Paste the spreadsheet ID in Feed settings.\n\nSelect Google Sheets OAuth2 API on Read Releases and Append Releases. Use the same Apify Header Auth credential on the five Apify requests. Keep secrets in n8n credentials.\n\nRun manually, one execution at a time. Check both feed URLs and the allowed release domains before starting.",
+        "width": 970,
+        "height": 325,
+        "color": 5
+      },
+      "id": "7574c2a1-38ee-580f-8ae4-9df2ab989f3f",
+      "name": "Setup guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1770,
+        -315
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2 · Read the delivery report\nA manual execution starts at most one paid Apify run with a $0.01 Actor cap and up to five new entries. Existing IDs come from column A. Empty batches skip the write.\n\nCheck warnings for unavailable sources, omitted links and deferred releases. If a write times out, check the sheet and the Apify run before trying again. Never retry Append Releases in isolation.",
+        "width": 995,
+        "height": 310,
+        "color": 4
+      },
+      "id": "c9863c40-7d2c-57f7-a219-76b34efa1d28",
+      "name": "Delivery guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        780,
+        -320
+      ]
+    }
+  ],
+  "connections": {
+    "Manual test": {
+      "main": [
+        [
+          {
+            "node": "Feed settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Feed settings": {
+      "main": [
+        [
+          {
+            "node": "Validate settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate settings": {
+      "main": [
+        [
+          {
+            "node": "Read Releases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Releases": {
+      "main": [
+        [
+          {
+            "node": "Prepare feed input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare feed input": {
+      "main": [
+        [
+          {
+            "node": "Start feed monitor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start feed monitor": {
+      "main": [
+        [
+          {
+            "node": "Still running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check completed run": {
+      "main": [
+        [
+          {
+            "node": "Read source report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read source report": {
+      "main": [
+        [
+          {
+            "node": "Read state.json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read state.json": {
+      "main": [
+        [
+          {
+            "node": "Read new entries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read new entries": {
+      "main": [
+        [
+          {
+            "node": "Prepare release rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare release rows": {
+      "main": [
+        [
+          {
+            "node": "Any new releases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any new releases": {
+      "main": [
+        [
+          {
+            "node": "Append Releases",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delivery report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Releases": {
+      "main": [
+        [
+          {
+            "node": "Delivery report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still running": {
+      "main": [
+        [
+          {
+            "node": "Wait for same run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check completed run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for same run": {
+      "main": [
+        [
+          {
+            "node": "Still running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "executionTimeout": 480,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

@@ -1,0 +1,1208 @@
+{
+  "name": "PDF to cited Markdown | Google Sheets to Drive with Apify",
+  "nodes": [
+    {
+      "id": "be23b826-0d33-4904-ad97-56e50507bff3",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -70,
+        -350
+      ],
+      "parameters": {
+        "width": 1040,
+        "height": 260,
+        "color": 5,
+        "content": "## 1  ·  PDF to cited Markdown\nImport **queue.csv** into **PdfQueue**. Set the spreadsheet ID, My Drive folder ID and approved source hosts in **Queue settings**.\n\nAttach **Google Sheets OAuth2 API** to every Sheets node, **Google Drive OAuth2 API** to Drive and **Header Auth** to Apify. Run one execution at a time. No schedule.\n\n**Paid demo** · $0.006 for 2 pages at the base rate. Change HOLD to READY only when prepared to pay."
+      }
+    },
+    {
+      "id": "338aae5f-133c-42a6-b3a6-f366fca1a986",
+      "name": "Costs",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1030,
+        -350
+      ],
+      "parameters": {
+        "width": 1030,
+        "height": 250,
+        "color": 3,
+        "content": "## 2  ·  Reserve one file ID before starting\nNew jobs require a unique job_id and empty columns E:H. A RUNNING row stops the queue. Check Apify before unlocking a stalled job.\n\nOnly **Apify · Start once** starts a paid run. Limit of 10 pages and **$0.03** in Actor events per execution. [Current pricing](https://apify.com/mndgns/pdf-text-ocr-pages/pricing). Other service fees may apply."
+      }
+    },
+    {
+      "id": "3fb07354-45cd-482d-880f-fbc166d44f82",
+      "name": "Recovery",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2120,
+        -350
+      ],
+      "parameters": {
+        "width": 950,
+        "height": 250,
+        "color": 6,
+        "content": "## 3  ·  Resume a saved run\nA CHECK row takes priority over new jobs. Run the **entire workflow** again to check the same run without another paid start.\n\nKeep the sheet private. Do not sort or edit rows while this workflow is running. Never retry the paid node by itself."
+      }
+    },
+    {
+      "id": "64bdd7f4-2415-461c-a93e-2401fc969557",
+      "name": "Result",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3130,
+        -350
+      ],
+      "parameters": {
+        "width": 1080,
+        "height": 250,
+        "color": 4,
+        "content": "## 4  ·  Verify the file and save a private link\nThe upload uses the Drive ID reserved in column F. A retry can reuse the same file after verifying its metadata. No sharing permissions are added.\n\nPARTIAL lists unreadable or missing pages. Check the extracted text against the original. See column H for status details."
+      }
+    },
+    {
+      "id": "00888126-0fc1-403a-a915-af17e03e8854",
+      "name": "Run one job",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "3e6e5dbf-b2b8-41d7-86f0-23e8006df076",
+      "name": "Queue settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        210,
+        240
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "231142c7-e090-40ad-affb-1926630f054c",
+              "name": "spreadsheetId",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "20ae6c21-2079-47ed-ad75-3155691ed54c",
+              "name": "folderId",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "43e11519-4a44-468f-bdb4-2398b84af43f",
+              "name": "sheetTab",
+              "type": "string",
+              "value": "PdfQueue"
+            },
+            {
+              "id": "b0240617-2958-4838-b859-38876323581b",
+              "name": "allowedHosts",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d22c1806-49f0-4a95-af08-aaf64d90b64d",
+      "name": "Validate settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { spreadsheetId, folderId, sheetTab, allowedHosts } = $input.first().json;\nconst id = /^[A-Za-z0-9_-]{10,160}$/;\nif (!id.test(spreadsheetId || '') || !id.test(folderId || '')) throw Error('Enter the spreadsheet ID and the My Drive folder ID in Queue settings.');\nif (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(sheetTab || '')) throw Error('Use a short tab name such as PdfQueue.');\nconst hosts = String(allowedHosts || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);\nconst domain = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/;\nif (hosts.some(host => !domain.test(host) || /\\.(local|internal|localhost|lan|invalid)$/.test(host))) throw Error('Enter exact public hostnames without paths, ports or wildcards.');\nreturn [{ json: { spreadsheetId, folderId, sheetTab, hosts } }];"
+      }
+    },
+    {
+      "id": "e24bd5d2-7127-4eef-bac5-7c7ff7e1610b",
+      "name": "Sheets · Read queue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        630,
+        240
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Validate settings').first().json.spreadsheetId }}/values/'{{ $('Validate settings').first().json.sheetTab }}'!A:H?valueRenderOption=FORMULA",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "65ad785f-3b11-48cc-a677-6396e9fb48d7",
+      "name": "Select one job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const config = $('Validate settings').first().json;\nconst rows = $input.first().json.values || [];\nconst header = ['job_id','source_url','pages','status','run_id','file_id','drive_url','note'];\nif (!header.every((label, i) => rows[0]?.[i] === label)) throw Error('Use the exact eight headers in queue.csv, starting at A1.');\nif (rows.length > 501) throw Error('Archive old rows before exceeding 500 jobs.');\nconst value = (row, i) => String(row[i] ?? '').trim();\nconst find = state => rows.findIndex(r => value(r, 3) === state);\nif (find('RUNNING') > 0) throw Error('A job is locked. Wait for it or reconcile the RUNNING row with Apify before continuing.');\nconst i = find('CHECK') > 0 ? find('CHECK') : find('READY');\nif (i < 1) return [];\nconst row = rows[i];\nconst [job, source, limit, state, runId, fileId, link, note] = header.map((_, n) => value(row,n));\nif (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(job) || rows.filter(r => value(r,0) === job).length !== 1) throw Error('Every job_id must be unique and contain only letters, numbers, underscores and hyphens.');\nconst start = state === 'READY';\nif (start && (runId || fileId || link || note)) throw Error('READY requires empty E:H. Check existing run and file IDs before spending again.');\nif (!start && (!/^[A-Za-z0-9]{10,40}$/.test(runId) || !/^[A-Za-z0-9_-]{10,160}$/.test(fileId) || link)) throw Error('CHECK requires the original Apify run ID in E, reserved Drive ID in F and a blank G.');\nif (source !== 'demo') {\n  const match = /^https:\\/\\/([a-z0-9.-]+)(?::443)?\\/[^\\s\\\\?#<>\"\\x00-\\x1F\\x7F]+$/i.exec(source);\n  if (!match || source.length > 2048 || !config.hosts.includes(match[1].toLowerCase())) throw Error('Use a direct HTTPS file from an approved hostname. Remove queries, fragments and credentials.');\n}\nfunction actorInput(limit, source) {\n  const pages = new Set();\n  if (limit.length > 80) throw Error('Enter up to ten pages.');\n  for (const part of limit.split(',')) {\n    const m = /^([1-9]\\d{0,3})(?:-([1-9]\\d{0,3}))?$/.exec(part.trim());\n    if (!m) throw Error('Enter explicit PDF pages as plain text, for example 1,3-5.');\n    const first = Number(m[1]), last = Number(m[2] || m[1]);\n    if (last < first || last > (source === 'demo' ? 2 : 2000)) throw Error('Check your page range. The demo has two pages.');\n    for (let p = first; p <= last; ++p) {\n      pages.add(p);\n      if (pages.size > 10) throw Error('Select at most ten distinct pages per run.');\n    }\n  }\n  return { pdfUrl:source, pages:[...pages].sort((a,b) => a-b).join(','), mode:'auto', language:'eng+rus' };\n}\nconst input = actorInput(limit, source);\nfor (const [index, other] of rows.entries()) {\n  if (index === i || value(other,1) !== source || ['HOLD',''].includes(value(other,3))) continue;\n  let otherInput;\n  try { otherInput = actorInput(value(other,2), source); } catch { continue; }\n  if (start && JSON.stringify(input) === JSON.stringify(otherInput)) throw Error('Duplicate request. Inspect prior jobs with this source and selection before spending again.');\n}\nreturn [{ json:{ row:i+1, job, source, limit, start, runId, fileId, input, folderId:config.folderId } }];"
+      }
+    },
+    {
+      "id": "509aa4bc-b600-43e0-a14a-3eed539253ae",
+      "name": "New job?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1050,
+        240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6f51f65b-2e2b-4e84-9c29-38d5dc5a77f4",
+              "leftValue": "={{ $json.start }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "99957b60-1c34-4bd5-87cb-b3256ef712df",
+      "name": "Drive · Check folder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1250,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.folderId }}?fields=id,trashed,mimeType,capabilities(canAddChildren)",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "f64d3533-3157-4ced-b731-e3d974081dd1",
+      "name": "Check write access",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1460,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const meta = $input.first().json;\nif (meta.id !== $('Select one job').first().json.folderId || meta.trashed !== false || meta.mimeType !== 'application/vnd.google-apps.folder' || !meta.capabilities?.canAddChildren) throw Error('Pick a writable folder in My Drive.');\nreturn [{json:{valid:true}}];"
+      }
+    },
+    {
+      "id": "9e4b29ec-3413-4a3c-b565-ea350f07bc67",
+      "name": "Drive · Reserve ID",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1670,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/drive/v3/files/generateIds?count=1&space=drive&type=files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "af9066a5-b318-42c6-a2b9-eb49009e76c6",
+      "name": "Prepare claim",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const job = $('Select one job').first().json;\nconst fileId = $input.first().json.ids?.[0];\nif (!/^[A-Za-z0-9_-]{10,160}$/.test(fileId || '')) throw Error('Drive did not reserve an ID.');\nconst note = 'Execution ' + $execution.id + ' started. Check the Apify console before resetting.';\nreturn [{json:{...job,fileId,values:[['RUNNING','',fileId,'',note]]}}];"
+      }
+    },
+    {
+      "id": "f79925c8-5557-4e7d-b629-bb462b1abf10",
+      "name": "Sheets · Lock row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2090,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Validate settings').first().json.spreadsheetId }}/values/'{{ $('Validate settings').first().json.sheetTab }}'!D{{ $('Select one job').first().json.row }}:H{{ $('Select one job').first().json.row }}?valueInputOption=RAW&includeValuesInResponse=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ ({majorDimension:'ROWS', values:$json.values}) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "0cea39d9-e5af-4bfb-baff-9747a36beebe",
+      "name": "Sheets · Read lock",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2300,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Validate settings').first().json.spreadsheetId }}/values/'{{ $('Validate settings').first().json.sheetTab }}'!A{{ $('Select one job').first().json.row }}:H{{ $('Select one job').first().json.row }}?valueRenderOption=FORMULA",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "0b881242-01fb-42ad-b3ce-d1217ef5dbdc",
+      "name": "Verify lock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2510,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const job = $('Prepare claim').first().json;\nconst row = $input.first().json.values?.[0] || [];\nconst expected = [job.job,job.source,job.limit,...job.values[0]];\nif (expected.some((v,i) => v !== String(row[i] ?? '').trim())) throw Error('The row changed or another worker claimed it. Stopped before billing.');\nreturn [{json:{input:job.input}}];"
+      }
+    },
+    {
+      "id": "53a99baa-fe41-4bc9-9023-b19b87cd46ad",
+      "name": "Apify · Start once",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2720,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/mndgns~pdf-text-ocr-pages/runs?maxTotalChargeUsd=0.03&waitForFinish=0",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.input }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "d21cf05b-ead3-44db-9e43-a0204c7044ce",
+      "name": "Save identifiers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2930,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const job = $('Prepare claim').first().json;\nconst run = $input.first().json.data;\nif (run?.actId !== 'O42GDgLwe1cfsTHPK' || !/^[a-zA-Z0-9]{10,40}$/.test(run?.id || '')) throw Error('Unexpected run response. Reconcile the RUNNING row in Apify before restarting.');\nreturn [{json:{values:[['CHECK',run.id,job.fileId,'','Run saved. Execute the full workflow again to resume.']]}}];"
+      }
+    },
+    {
+      "id": "366d5138-d44e-489c-ad91-794850a3a5b4",
+      "name": "Sheets · Save run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3140,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Validate settings').first().json.spreadsheetId }}/values/'{{ $('Validate settings').first().json.sheetTab }}'!D{{ $('Select one job').first().json.row }}:H{{ $('Select one job').first().json.row }}?valueInputOption=RAW&includeValuesInResponse=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ ({majorDimension:'ROWS', values:$json.values}) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "77ccf821-5a84-4fb9-af61-e240e153d3a2",
+      "name": "Sheets · Read saved row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3340,
+        270
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Validate settings').first().json.spreadsheetId }}/values/'{{ $('Validate settings').first().json.sheetTab }}'!A{{ $('Select one job').first().json.row }}:H{{ $('Select one job').first().json.row }}?valueRenderOption=FORMULA",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "24adefb6-f8d6-4753-a754-e09a22d956ea",
+      "name": "Resume saved run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3550,
+        270
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const job = $('Select one job').first().json;\nconst row = ($input.first().json.values?.[0] || []).map(v => String(v ?? '').trim());\nconst expected = job.start ? $('Save identifiers').first().json.values[0] : ['CHECK',job.runId,job.fileId,''];\nif ([job.job,job.source,job.limit,...expected].some((v,i) => v !== (row[i] ?? ''))) throw Error('The row changed while resuming. Inspect the job and its IDs.');\nreturn [{json:{...job,runId:row[4],fileId:row[5]}}];"
+      }
+    },
+    {
+      "id": "f8d00afb-55c0-48f4-b04d-38c3c682dc64",
+      "name": "Apify · Check status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3760,
+        270
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.runId }}?waitForFinish=55",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 75000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "326f803a-0f10-4311-93f5-97587066ac81",
+      "name": "Inspect run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3970,
+        270
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const job = $('Resume saved run').first().json;\nconst run = $input.first().json.data;\nif (run?.actId !== 'O42GDgLwe1cfsTHPK' || run.id !== job.runId) throw Error('Unexpected Actor or run ID. Check column E.');\nconst finished = run.status === 'SUCCEEDED';\nconst pending = ['READY','RUNNING','TIMING-OUT','ABORTING'].includes(run.status);\nconst status = pending ? 'CHECK' : 'REVIEW';\nconst note = pending ? 'Still processing. Execute again to check this run.' : 'Run did not succeed. Inspect the run in Apify.';\nif (finished && ![run.defaultKeyValueStoreId,run.defaultDatasetId].every(id => /^[A-Za-z0-9]{10,40}$/.test(id || ''))) throw Error('Missing Apify storage IDs.');\nreturn [{json:{...job,finished,store:run.defaultKeyValueStoreId,dataset:run.defaultDatasetId,status,note}}];"
+      }
+    },
+    {
+      "id": "64426ec4-e82f-44a1-9fb6-f75de8c805d9",
+      "name": "Succeeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4180,
+        270
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4f4fa4e6-2df8-40b8-8c95-1a29e0744793",
+              "leftValue": "={{ $json.finished }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9a687f48-409f-47bd-bd5c-598c8a24ed10",
+      "name": "Apify · Read input",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4390,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/key-value-stores/{{ $json.store }}/records/INPUT",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "7f0b75aa-0084-46b5-93f5-8ffa4d453f13",
+      "name": "Match run input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4600,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const job = $('Inspect run').first().json;\nconst actual = $input.first().json;\nif (!Object.entries(job.input).every(([key, v]) => actual[key] === v)) throw Error('The saved run used different input. Restore columns A:F before resuming.');\nreturn [{json:job}];"
+      }
+    },
+    {
+      "id": "59c62be4-aa04-47c6-b79b-77b2ed19cbd5",
+      "name": "Apify · Read output",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4810,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.dataset }}/items?format=json&fields=page,method,text&limit=11",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "e2f86822-6504-495f-8cbb-95130fa98427",
+      "name": "Build Drive upload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5020,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const pack = async (job,content,status,note) => {\n  if (content.length > 4800000) throw Error('File is too large for a small Drive upload.');\n  const meta = {id:job.fileId,name:job.job + '.md',mimeType:'text/markdown',parents:[job.folderId],appProperties:{job:job.job,run:job.runId}};\n  const boundary = 'n8n_' + job.fileId.slice(0,32) + '_' + job.runId.slice(0,20);\n  if (content.includes('--' + boundary)) throw Error('Unexpected multipart boundary in file.');\n  const part = '--' + boundary + '\\r\\nContent-Type: ';\n  const prefix = part + 'application/json; charset=UTF-8\\r\\n\\r\\n' + JSON.stringify(meta) + '\\r\\n' + part + meta.mimeType + '\\r\\n\\r\\n';\n  const payload = Buffer.concat([Buffer.from(prefix),content,Buffer.from('\\r\\n--' + boundary + '--\\r\\n')]);\n  const type = 'multipart/related; boundary=' + boundary;\n  const data = await this.helpers.prepareBinaryData(payload,'drive-upload.bin',type);\n  data.mimeType = type;\n  return [{json:{...job,status,note,meta,size:String(content.length)},binary:{data}}];\n};\n\nconst job = $('Match run input').first().json;\nconst pages = job.input.pages.split(',').map(Number);\nconst rows = $input.first().json.body;\nif (!Array.isArray(rows) || rows.length > pages.length) throw Error('Unexpected PDF dataset.');\nconst found = new Map();\nfor (const row of rows) {\n  if (!pages.includes(row.page) || found.has(row.page) || !['native','ocr'].includes(row.method) || typeof row.text !== 'string' || !row.text.trim()) throw Error('Invalid or duplicate page in the dataset.');\n  found.set(row.page, row);\n}\nif (!found.size) throw Error('No readable pages. Inspect OUTPUT in Apify. Mark the row REVIEW to park it.');\nconst skipped = pages.filter(p => !found.has(p));\nconst lines = ['# ' + job.job, '', job.source === 'demo' ? 'Bundled PDF sample' : 'Source <' + job.source + '>', ''];\nif (skipped.length) lines.push('**Missing pages** ' + skipped.join(', '), '');\nfor (const p of pages) {\n  const data = found.get(p);\n  if (!data) continue;\n  const title = 'Page ' + p;\n  const citation = job.source === 'demo' ? title : '[' + title + '](<' + job.source + '#page=' + p + '>)';\n  const plain = data.text.replace(/\\r\\n?/g,'\\n').replace(/[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]/g,'').trim();\n  lines.push('## ' + citation + ' · ' + data.method, '', ...plain.split('\\n').map(s => '    ' + s), '');\n}\nconst content = Buffer.from(lines.join('\\n'),'utf8');\nconst status = skipped.length ? 'PARTIAL' : 'DONE';\nconst note = found.size + '/' + pages.length + ' readable pages.' + (skipped.length ? ' Missing ' + skipped.join(', ') + '.' : '');\nreturn pack(job,content,status,note);"
+      }
+    },
+    {
+      "id": "58587aae-bd77-476a-b122-dd220a965c94",
+      "name": "Drive · Create file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5230,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "cdf06c84-6850-4b0c-ba4a-c9410889e4a1",
+      "name": "Accept upload or conflict",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const response = $input.first().json;\nconst job = $('Build Drive upload').first().json;\nif (![200,201,409].includes(response.statusCode)) throw Error('Drive upload failed. Fix the folder or credentials and resume the saved run.');\nif (response.statusCode !== 409 && response.body?.id !== job.fileId) throw Error('Drive returned an unexpected ID.');\nreturn [{json:job}];"
+      }
+    },
+    {
+      "id": "050fe86e-dea2-4e27-ac7b-9114e5c37b10",
+      "name": "Drive · Read metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5650,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.fileId }}?fields=id,trashed,name,parents,mimeType,appProperties,size",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "8fa4c24c-52de-460b-8443-072ab4ea651f",
+      "name": "Verify Drive file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5860,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const job = $('Accept upload or conflict').first().json;\nconst file = $input.first().json;\nconst meta = job.meta;\nif (file.id !== meta.id || file.trashed !== false || file.name !== meta.name || file.mimeType !== meta.mimeType ||\n    !file.parents?.includes(job.folderId) || file.appProperties?.run !== job.runId || file.appProperties?.job !== job.job || String(file.size) !== job.size) {\n  throw Error('Drive file metadata differs from the reserved upload. Check the file without overwriting it.');\n}\nreturn [{json:{...job,link:'https://drive.google.com/file/d/' + job.fileId + '/view'}}];"
+      }
+    },
+    {
+      "id": "d5f0c075-9d1b-431d-9164-a52ad7b944ec",
+      "name": "Sheets · Recheck row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6070,
+        290
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Validate settings').first().json.spreadsheetId }}/values/'{{ $('Validate settings').first().json.sheetTab }}'!A{{ $('Select one job').first().json.row }}:H{{ $('Select one job').first().json.row }}?valueRenderOption=FORMULA",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "a4722172-23f1-4546-93ad-bfc687cc4af4",
+      "name": "Prepare status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6280,
+        290
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const inspected = $('Inspect run').first().json;\nconst job = inspected.finished ? $('Verify Drive file').first().json : inspected;\nconst row = $input.first().json.values?.[0] || [];\nconst expected = [job.job,job.source,job.limit,'CHECK',job.runId,job.fileId,''];\nif (expected.some((v,i) => v !== String(row[i] ?? '').trim())) throw Error('The sheet changed. Verify the job and its IDs before updating.');\nreturn [{json:{values:[[job.status,job.runId,job.fileId,job.link || '',job.note]]}}];"
+      }
+    },
+    {
+      "id": "844a9271-2c4b-4d2c-90c5-b616bf236300",
+      "name": "Sheets · Write status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6490,
+        290
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Validate settings').first().json.spreadsheetId }}/values/'{{ $('Validate settings').first().json.sheetTab }}'!D{{ $('Select one job').first().json.row }}:H{{ $('Select one job').first().json.row }}?valueInputOption=RAW&includeValuesInResponse=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ ({majorDimension:'ROWS', values:$json.values}) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    }
+  ],
+  "connections": {
+    "Run one job": {
+      "main": [
+        [
+          {
+            "node": "Queue settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue settings": {
+      "main": [
+        [
+          {
+            "node": "Validate settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate settings": {
+      "main": [
+        [
+          {
+            "node": "Sheets · Read queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets · Read queue": {
+      "main": [
+        [
+          {
+            "node": "Select one job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select one job": {
+      "main": [
+        [
+          {
+            "node": "New job?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New job?": {
+      "main": [
+        [
+          {
+            "node": "Drive · Check folder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheets · Read saved row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive · Check folder": {
+      "main": [
+        [
+          {
+            "node": "Check write access",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check write access": {
+      "main": [
+        [
+          {
+            "node": "Drive · Reserve ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive · Reserve ID": {
+      "main": [
+        [
+          {
+            "node": "Prepare claim",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare claim": {
+      "main": [
+        [
+          {
+            "node": "Sheets · Lock row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets · Lock row": {
+      "main": [
+        [
+          {
+            "node": "Sheets · Read lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets · Read lock": {
+      "main": [
+        [
+          {
+            "node": "Verify lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify lock": {
+      "main": [
+        [
+          {
+            "node": "Apify · Start once",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify · Start once": {
+      "main": [
+        [
+          {
+            "node": "Save identifiers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save identifiers": {
+      "main": [
+        [
+          {
+            "node": "Sheets · Save run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets · Save run": {
+      "main": [
+        [
+          {
+            "node": "Sheets · Read saved row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets · Read saved row": {
+      "main": [
+        [
+          {
+            "node": "Resume saved run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resume saved run": {
+      "main": [
+        [
+          {
+            "node": "Apify · Check status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify · Check status": {
+      "main": [
+        [
+          {
+            "node": "Inspect run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inspect run": {
+      "main": [
+        [
+          {
+            "node": "Succeeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Succeeded?": {
+      "main": [
+        [
+          {
+            "node": "Apify · Read input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheets · Recheck row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify · Read input": {
+      "main": [
+        [
+          {
+            "node": "Match run input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match run input": {
+      "main": [
+        [
+          {
+            "node": "Apify · Read output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify · Read output": {
+      "main": [
+        [
+          {
+            "node": "Build Drive upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Drive upload": {
+      "main": [
+        [
+          {
+            "node": "Drive · Create file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive · Create file": {
+      "main": [
+        [
+          {
+            "node": "Accept upload or conflict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accept upload or conflict": {
+      "main": [
+        [
+          {
+            "node": "Drive · Read metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive · Read metadata": {
+      "main": [
+        [
+          {
+            "node": "Verify Drive file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Drive file": {
+      "main": [
+        [
+          {
+            "node": "Sheets · Recheck row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets · Recheck row": {
+      "main": [
+        [
+          {
+            "node": "Prepare status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare status": {
+      "main": [
+        [
+          {
+            "node": "Sheets · Write status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

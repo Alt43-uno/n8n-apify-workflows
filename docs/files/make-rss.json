@@ -1,0 +1,611 @@
+{
+  "name": "Build a release digest from PyPI feeds",
+  "flow": [
+    {
+      "id": 1,
+      "module": "http:ActionSendDataAPIKeyAuth",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/actors/mndgns~rss-atom-json-feed-monitor/runs",
+        "serializeUrl": false,
+        "method": "post",
+        "headers": [],
+        "qs": [
+          {
+            "name": "maxTotalChargeUsd",
+            "value": "0.01"
+          },
+          {
+            "name": "timeout",
+            "value": "110"
+          },
+          {
+            "name": "waitForFinish",
+            "value": "60"
+          }
+        ],
+        "bodyType": "raw",
+        "parseResponse": true,
+        "timeout": "90",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": false,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": false,
+        "contentType": "application/json",
+        "data": "{\n  \"feeds\": [\n    \"https://pypi.org/rss/project/apify/releases.xml\",\n    \"https://pypi.org/rss/project/crawlee/releases.xml\"\n  ],\n  \"maxItems\": 5,\n  \"previousState\": {\n    \"version\": 1,\n    \"seen\": []\n  }\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0,
+          "name": "Check package feeds"
+        },
+        "restore": {
+          "expect": {
+            "method": {
+              "mode": "chose",
+              "label": "POST"
+            },
+            "headers": {
+              "mode": "chose"
+            },
+            "qs": {
+              "mode": "chose",
+              "items": [
+                null,
+                null,
+                null
+              ]
+            },
+            "bodyType": {
+              "label": "Raw"
+            },
+            "contentType": {
+              "label": "JSON (application/json)"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "auth",
+            "type": "keychain:apikeyauth",
+            "label": "Credentials",
+            "required": true
+          },
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate HTTP errors",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden",
+            "label": "Use modern decompression"
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "module": "http:ActionSendDataAPIKeyAuth",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/actor-runs/{{1.data.data.id}}",
+        "serializeUrl": false,
+        "method": "get",
+        "headers": [],
+        "qs": [
+          {
+            "name": "waitForFinish",
+            "value": "60"
+          }
+        ],
+        "bodyType": "",
+        "parseResponse": true,
+        "timeout": "90",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": false,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": false
+      },
+      "metadata": {
+        "designer": {
+          "x": 320,
+          "y": 0,
+          "name": "Check the same run"
+        },
+        "restore": {
+          "expect": {
+            "method": {
+              "mode": "chose",
+              "label": "GET"
+            },
+            "headers": {
+              "mode": "chose"
+            },
+            "qs": {
+              "mode": "chose",
+              "items": [
+                null
+              ]
+            },
+            "bodyType": {
+              "label": "Empty"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "auth",
+            "type": "keychain:apikeyauth",
+            "label": "Credentials",
+            "required": true
+          },
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate HTTP errors",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden",
+            "label": "Use modern decompression"
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "module": "http:ActionSendDataAPIKeyAuth",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/key-value-stores/{{2.data.data.defaultKeyValueStoreId}}/records/OUTPUT",
+        "serializeUrl": false,
+        "method": "get",
+        "headers": [],
+        "qs": [],
+        "bodyType": "",
+        "parseResponse": true,
+        "timeout": "60",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": false,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": false
+      },
+      "metadata": {
+        "designer": {
+          "x": 640,
+          "y": 0,
+          "name": "Read the source report"
+        },
+        "restore": {
+          "expect": {
+            "method": {
+              "mode": "chose",
+              "label": "GET"
+            },
+            "headers": {
+              "mode": "chose"
+            },
+            "qs": {
+              "mode": "chose",
+              "items": []
+            },
+            "bodyType": {
+              "label": "Empty"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "auth",
+            "type": "keychain:apikeyauth",
+            "label": "Credentials",
+            "required": true
+          },
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate HTTP errors",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden",
+            "label": "Use modern decompression"
+          }
+        ]
+      },
+      "filter": {
+        "name": "Read only successful runs",
+        "conditions": [
+          [
+            {
+              "a": "{{2.data.data.status}}",
+              "o": "text:equal",
+              "b": "SUCCEEDED"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "module": "http:ActionSendDataAPIKeyAuth",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/datasets/{{2.data.data.defaultDatasetId}}/items",
+        "serializeUrl": false,
+        "method": "get",
+        "headers": [],
+        "qs": [
+          {
+            "name": "format",
+            "value": "json"
+          }
+        ],
+        "bodyType": "",
+        "parseResponse": true,
+        "timeout": "60",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": false,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": false
+      },
+      "metadata": {
+        "designer": {
+          "x": 960,
+          "y": 0,
+          "name": "Read delivered entries"
+        },
+        "restore": {
+          "expect": {
+            "method": {
+              "mode": "chose",
+              "label": "GET"
+            },
+            "headers": {
+              "mode": "chose"
+            },
+            "qs": {
+              "mode": "chose",
+              "items": [
+                null
+              ]
+            },
+            "bodyType": {
+              "label": "Empty"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "auth",
+            "type": "keychain:apikeyauth",
+            "label": "Credentials",
+            "required": true
+          },
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate HTTP errors",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden",
+            "label": "Use modern decompression"
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "module": "http:ActionSendDataAPIKeyAuth",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/key-value-stores/{{2.data.data.defaultKeyValueStoreId}}/records/state.json",
+        "serializeUrl": false,
+        "method": "get",
+        "headers": [],
+        "qs": [],
+        "bodyType": "",
+        "parseResponse": false,
+        "timeout": "60",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": false,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": false
+      },
+      "metadata": {
+        "designer": {
+          "x": 1280,
+          "y": 0,
+          "name": "Read state.json"
+        },
+        "restore": {
+          "expect": {
+            "method": {
+              "mode": "chose",
+              "label": "GET"
+            },
+            "headers": {
+              "mode": "chose"
+            },
+            "qs": {
+              "mode": "chose",
+              "items": []
+            },
+            "bodyType": {
+              "label": "Empty"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "auth",
+            "type": "keychain:apikeyauth",
+            "label": "Credentials",
+            "required": true
+          },
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate HTTP errors",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden",
+            "label": "Use modern decompression"
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "summary",
+            "value": "{{3.data.emitted}} new entries from {{3.data.successfulFeeds}} successful feeds. {{3.data.deferred}} deferred."
+          },
+          {
+            "name": "headlines",
+            "value": "{{join(map(4.data; \"title\"); newline)}}"
+          },
+          {
+            "name": "links",
+            "value": "{{map(4.data; \"url\")}}"
+          },
+          {
+            "name": "entries",
+            "value": "{{4.data}}"
+          },
+          {
+            "name": "delivered",
+            "value": "{{3.data.emitted}}"
+          },
+          {
+            "name": "successfulFeeds",
+            "value": "{{3.data.successfulFeeds}}"
+          },
+          {
+            "name": "sourceChecks",
+            "value": "{{3.data.sources}}"
+          },
+          {
+            "name": "deferred",
+            "value": "{{3.data.deferred}}"
+          },
+          {
+            "name": "expiredIds",
+            "value": "{{3.data.evicted}}"
+          },
+          {
+            "name": "nextStateJson",
+            "value": "{{5.data}}"
+          },
+          {
+            "name": "runId",
+            "value": "{{2.data.data.id}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1600,
+          "y": 0,
+          "name": "Release digest"
+        },
+        "restore": {
+          "expect": {
+            "scope": {
+              "label": "One cycle"
+            },
+            "variables": {
+              "items": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ]
+            }
+          }
+        },
+        "expect": [
+          {
+            "name": "variables",
+            "type": "array",
+            "label": "Variables",
+            "validate": {
+              "unique": {
+                "by": "name"
+              }
+            },
+            "spec": {
+              "name": "value",
+              "type": "collection",
+              "label": "Variable",
+              "spec": [
+                {
+                  "name": "name",
+                  "type": "text",
+                  "label": "Variable name",
+                  "required": true
+                },
+                {
+                  "name": "value",
+                  "type": "any",
+                  "label": "Variable value"
+                }
+              ]
+            }
+          },
+          {
+            "name": "scope",
+            "type": "select",
+            "label": "Variable lifetime",
+            "required": true,
+            "validate": {
+              "enum": [
+                "roundtrip",
+                "execution"
+              ]
+            }
+          }
+        ],
+        "interface": [
+          {
+            "name": "summary",
+            "type": "any",
+            "label": "summary"
+          },
+          {
+            "name": "headlines",
+            "type": "any",
+            "label": "headlines"
+          },
+          {
+            "name": "links",
+            "type": "any",
+            "label": "links"
+          },
+          {
+            "name": "entries",
+            "type": "any",
+            "label": "entries"
+          },
+          {
+            "name": "delivered",
+            "type": "any",
+            "label": "delivered"
+          },
+          {
+            "name": "successfulFeeds",
+            "type": "any",
+            "label": "successfulFeeds"
+          },
+          {
+            "name": "sourceChecks",
+            "type": "any",
+            "label": "sourceChecks"
+          },
+          {
+            "name": "deferred",
+            "type": "any",
+            "label": "deferred"
+          },
+          {
+            "name": "expiredIds",
+            "type": "any",
+            "label": "expiredIds"
+          },
+          {
+            "name": "nextStateJson",
+            "type": "any",
+            "label": "nextStateJson"
+          },
+          {
+            "name": "runId",
+            "type": "any",
+            "label": "runId"
+          }
+        ]
+      }
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": true,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": []
+  }
+}

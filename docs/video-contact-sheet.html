@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review the first three seconds of a video | Workflow Lab</title>
+<meta name="description" content="Explore a six-second video by shot, inspect cut times and export edit markers. Use a direct MP4 URL for the full Apify workflow."><meta name="theme-color" content="#fbfaf6"><link rel="canonical" href="https://alt43-uno.github.io/n8n-apify-workflows/video-contact-sheet.html"><link rel="icon" href="assets/icon.svg">
+<meta property="og:title" content="Review the first three seconds of a video"><meta property="og:description" content="Explore a six-second video by shot, inspect cut times and export edit markers. Use a direct MP4 URL for the full Apify workflow."><meta property="og:url" content="https://alt43-uno.github.io/n8n-apify-workflows/video-contact-sheet.html"><meta property="og:type" content="article"><meta property="og:image" content="https://alt43-uno.github.io/n8n-apify-workflows/assets/video.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="assets/style.css"><script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Review the first three seconds of a video", "description": "Explore a six-second video by shot, inspect cut times and export edit markers. Use a direct MP4 URL for the full Apify workflow.", "url": "https://alt43-uno.github.io/n8n-apify-workflows/video-contact-sheet.html", "image": "https://alt43-uno.github.io/n8n-apify-workflows/assets/video.jpg", "inLanguage": "en", "author": {"@type": "Organization", "name": "mndgns", "url": "https://apify.com/mndgns"}}</script><script src="assets/lab.js" defer></script></head>
+<body data-key="video"><header><a href="index.html" class="brand"><svg width="35" height="33" viewBox="0 0 36 34" aria-hidden="true"><path fill="#176355" d="M1 22 12 3h11L12 22zM14 31l11-19h10L24 31z"/><path fill="#ee7843" d="M1 31h10l-5-8z"/></svg>Workflow Lab</a>
+ <nav><a href="index.html#library">Examples</a><a href="index.html#collection">Guides</a><a href="resources.html">Downloads</a><a class="gh" href="https://github.com/Alt43-uno/n8n-apify-workflows">GitHub <span aria-hidden="true">↗</span></a></nav></header><main><div id="library"><div class="switch" aria-label="Choose a workflow"><a class="chip " href="index.html#library"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h7l2 2h9v11H3z M3 7V4h7l2 3h8v2 M12 10v2m0 2v2"/></svg>Supplier files</a><a class="chip active" href="video-contact-sheet.html#library" aria-current="page"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3z M9 5v14m6-14v14"/></svg>Video frames</a><a class="chip " href="pdf-ocr-to-markdown.html#library"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h9l5 5v13H5z M14 3v6h5M8 13h8m-8 4h6"/></svg>PDF & OCR</a><a class="chip " href="compare-prices-by-sku.html#library"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v15h18 M6 8l5 5 3-3 6 6 M16 16h4v-4"/></svg>Price changes</a><a class="chip " href="rss-feed-deduplication.html#library"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19h.1 M4 11a9 9 0 0 1 9 9 M4 4a16 16 0 0 1 16 16"/></svg>Feed digest</a></div><section class="lead"><div class="intro"><div class="local"><span></span> Free browser example</div><h1>See where a video cuts.</h1><p>Jump between shots in a six-second sample and export the edit markers. The timestamps come from a completed scene detection run.</p>
+ <a class="arrow" href="#guide">Read the workflow guide <span aria-hidden="true">↗</span></a>
+ <small>Runs on this device. No API key or upload.</small>
+ <small class="actor"><a href="https://apify.com/mndgns/video-shot-sheet/examples/video-ad-storyboard">Open the Apify example ↗</a> · Paid runs</small></div><div class="work"><div class="demohead"><strong>Four scenes</strong><span>6 seconds · MP4</span></div><video class="clip" controls muted playsinline preload="metadata" poster="assets/scene-1.jpg" src="assets/clip.mp4"></video><div id="scenes"></div><div class="action"><div><b id="count">1 cut before 3.0 s</b><small id="detail">Select a shot to inspect its frame.</small></div><button id="save">Save markers</button></div><span id="feedback" role="status"></span></div></section></div><div id="guide" class="reading"><article><h2>Review the first three seconds of an MP4 ad with a contact sheet</h2><video class="lesson" controls playsinline preload="none" poster="assets/video.jpg" aria-label="Captioned tutorial for Video frames" src="assets/video.mp4"></video><p>A six-second clip can have four shots and only one cut before the three-second mark. For an agency comparing several edits, the distinction matters. A contact sheet shows what appeared on screen, while the time ranges tell you when it appeared.</p>
+<p>We maintain the paid Apify Actor used here and earn from usage. The n8n template is free. Each execution can incur a separate charge.</p>
+<h2>A six-second editing exercise</h2>
+<p>Open the <a href="https://apify.com/mndgns/video-shot-sheet/examples/video-ad-storyboard">paid storyboard example</a> or enter this Actor input. The built-in clip lets you check the timing without uploading a client asset.</p>
+<pre><code class="language-json">{
+  "videoUrl": "demo",
+  "mode": "scenes",
+  "sceneThreshold": 0.16,
+  "maxFrames": 12
+}
+</code></pre>
+<p>The example produces four JPEGs. Here are the measured ranges from the sample run.</p>
+<div class="overflow"><table>
+<thead>
+<tr>
+<th>Shot</th>
+<th>Estimated range in seconds</th>
+<th>Sampled image</th>
+<th>Starts in first three seconds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>0.000–1.667</td>
+<td>00:00.833</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>2</td>
+<td>1.667–3.000</td>
+<td>00:02.500</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>3</td>
+<td>3.000–4.667</td>
+<td>00:03.833</td>
+<td>No</td>
+</tr>
+<tr>
+<td>4</td>
+<td>4.667–6.000</td>
+<td>00:05.167</td>
+<td>No</td>
+</tr>
+</tbody>
+</table></div>
+<p>Two shots start inside the opening window. The first starts with the clip, so only the transition at about 1.667 seconds counts as an opening cut. The cut at exactly 3.000 seconds falls outside that window.</p>
+<h2>Give each time field a job</h2>
+<ul>
+<li>Use <code>startSeconds</code> to find where a shot begins. A shot that starts at 2.9 seconds qualifies even if its selected JPEG comes from later in the clip.</li>
+<li>Use <code>timecode</code> to find the sampled picture in the editor. The first JPEG in the table represents a moment 833 milliseconds into the clip.</li>
+<li>Use <code>sceneMetrics.cutsBefore3s</code> in the Actor’s <code>OUTPUT</code> record to inspect the estimated cut count before the frame cap. When the cap merges ranges, counting the delivered JPEGs can understate the pace.</li>
+</ul>
+<p>For review meetings, open <code>sheetUrl</code> once per clip. Ask reviewers to mark the first shot that clearly shows the product, the first readable offer and any shot that needs a closer look. A still can miss a brief overlay. Check the original footage before deciding exactly where to trim it.</p>
+<h2>Set up the n8n review</h2>
+<p>Download the <a href="https://raw.githubusercontent.com/Alt43-uno/n8n-apify-workflows/main/flows/video/workflow.json">video workflow JSON</a>. In n8n, choose <strong>Import from File</strong>. Attach a Header Auth credential to <strong>Extract scenes in Apify</strong> with <code>Authorization</code> as the name and <code>Bearer</code> followed by a space and your Apify token as the value.</p>
+<p>Run the manual trigger and open <strong>Review storyboard</strong>. To isolate the opening rows, add a Filter node after it and set <code>startsInFirst3s</code> to <strong>is true</strong>. Download the contact sheet or the ZIP once using the first row. The same shared links appear in every row. Keep those links private.</p>
+<h2>When to use another sampling mode</h2>
+<p>The Actor samples a preview three times per second for scene detection. A fast flash can look like a cut. A subtle dissolve can disappear. For a fixed comparison across edits, the <a href="https://apify.com/mndgns/video-shot-sheet/examples/extract-one-frame-per-second">one-frame-per-second example</a> produces six images from the same demo. Run that version directly on Apify. The linked n8n template uses scene mode.</p>
+<p>At the <a href="https://apify.com/mndgns/video-shot-sheet/pricing">base price</a>, four frames cost <strong>$0.008</strong> and six cost <strong>$0.012</strong>. The workflow allows 12 frames and caps a run at $0.024. The Actor itself accepts up to 24 frames per run. The contact sheet, ZIP and CSV markers are included.</p>
+<p>Bring a direct public HTTPS video file that you are allowed to send to Apify. The file must be at most 48 MiB and 180 seconds. Social post links and login pages will fail. If your team already has a local timeline open and only needs one still, exporting that frame locally is simpler.</p></article><aside class="resources"><h3>Video frames</h3><div class="downloads"><a download href="files/n8n-video.json">n8n JSON ↓</a><a href="https://github.com/Alt43-uno/n8n-apify-workflows/tree/main/flows/video">Setup guide ↗</a><a download href="files/make-video.json">Make blueprint ↓</a><a href="https://github.com/Alt43-uno/n8n-apify-workflows/tree/main/integrations/make/video">Make setup ↗</a><a href="https://github.com/Alt43-uno/n8n-apify-workflows/tree/main/integrations/n8n/video">Google Sheets workflow ↗</a><a href="https://github.com/Alt43-uno/n8n-apify-workflows/tree/main/skills/apify-video-opening-review">Agent skill ↗</a></div><p>The linked Actor charges <b>$2 per 1,000 frames</b> at the base rate. We earn from paid usage. Check the budget before running it.</p><a href="https://apify.com/mndgns/video-shot-sheet/examples/video-ad-storyboard">View example on Apify ↗</a><a href="https://apify.com/mndgns/video-shot-sheet/pricing">Current pricing ↗</a></aside></div></main>
+<footer><a href="https://apify.com/mndgns">mndgns on Apify ↗</a><span>Examples run locally. We publish the linked paid Actors and earn a share of usage.</span><a href="https://github.com/Alt43-uno/n8n-apify-workflows/issues">Report a problem ↗</a></footer></body></html>

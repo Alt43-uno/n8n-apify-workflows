@@ -1,0 +1,462 @@
+{
+  "name": "Daily RSS digest with duplicate filtering and PyPI release feeds",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "eb221020-c953-530d-896d-b7946fa303c4",
+      "name": "Manual test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -840,
+        50
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "3a721b24-45a1-5ae0-ad62-d50d1d319b56",
+      "name": "Daily at 09 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -840,
+        290
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"feeds\": [\n    \"https://pypi.org/rss/project/apify/releases.xml\",\n    \"https://pypi.org/rss/project/crawlee/releases.xml\"\n  ],\n  \"maxItems\": 5,\n  \"include\": [],\n  \"exclude\": [],\n  \"since\": \"\"\n}",
+        "options": {}
+      },
+      "id": "309362fd-d104-5ff5-8e06-4531e26e4c9c",
+      "name": "Feed settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -595,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { feeds, include = [], exclude = [], since = '', maxItems } = $input.first().json;\nif (!Array.isArray(feeds) || feeds.length < 1 || feeds.length > 20 ||\n    feeds.some(s => typeof s !== 'string' || !/^https:\\/\\/[^\\s/@]+(?:\\/[^\\s]*)?$/.test(s) || s.length > 4096)) {\n  throw new Error('Provide 1 to 20 public HTTPS feed URLs in Feed settings.');\n}\nif (![include, exclude].every(a => Array.isArray(a) && a.length <= 20 &&\n    a.every(s => typeof s === 'string' && s.trim() && s.length <= 100))) {\n  throw new Error('Use arrays with up to 20 nonempty words or phrases for include and exclude.');\n}\nif (!Number.isInteger(maxItems) || maxItems < 1 || maxItems > 5) {\n  throw new Error('Set maxItems between 1 and 5 to stay within the example budget.');\n}\nif (typeof since !== 'string' || (since && (!/^\\d{4}-\\d\\d-\\d\\d$/.test(since) ||\n    !Number.isFinite(Date.parse(since)) || new Date(since).toISOString().slice(0, 10) !== since))) {\n  throw new Error('Use a valid UTC date in YYYY-MM-DD format for since, or leave it empty.');\n}\nconst scope = JSON.stringify({ feeds, include, exclude, since });\nconst saved = $getWorkflowStaticData('global').feedMonitor;\nconst previousState = saved?.scope === scope ? saved.state : { version: 1, seen: [] };\nif (previousState?.version !== 1 || !Array.isArray(previousState.seen) || previousState.seen.length > 10000 ||\n    previousState.seen.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) ||\n    new Set(previousState.seen).size !== previousState.seen.length) {\n  throw new Error('The saved feed checkpoint is invalid. Inspect it before starting another run.');\n}\nconst input = { feeds, include, exclude, maxItems, previousState };\nif (since) input.since = since;\nreturn [{json: {scope, input}}];"
+      },
+      "id": "f816de13-6c46-5492-8390-9a4d0473b5e2",
+      "name": "Prepare feed input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -360,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/mndgns~rss-atom-json-feed-monitor/runs?waitForFinish=60&timeout=180&maxTotalChargeUsd=0.01",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 85000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": false
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.input) }}"
+      },
+      "id": "61986cd2-3acb-5f13-a945-c9e6f4e4c6bb",
+      "name": "Start feed monitor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -105,
+        170
+      ],
+      "retryOnFail": false,
+      "notes": "Select the same Apify Header Auth credential on all five HTTP Request nodes."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6e12b225-53a6-5754-9d1c-c742a91c4297",
+              "leftValue": "={{ ['READY', 'RUNNING'].includes($json.data?.status) && $runIndex < 3 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "076a506b-4dc1-5c16-8fd2-4bc5b84a3d12",
+      "name": "Still running",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        150,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ encodeURIComponent($json.data.id) }}?waitForFinish=60",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 85000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": false
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "0604e9e8-a1c4-5ed5-a42b-71dcb5ba0734",
+      "name": "Wait for same run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        390,
+        -100
+      ],
+      "retryOnFail": false,
+      "notes": "Select the same Apify Header Auth credential on all five HTTP Request nodes."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const run = $input.first().json.data;\nif (run?.status !== 'SUCCEEDED') {\n  throw new Error('Feed monitor did not finish successfully. Inspect run ' + (run?.id || 'unknown') +\n    ' in Apify before retrying. Last status ' + (run?.status || 'unknown') + '.');\n}\nif (![run.id, run.defaultDatasetId, run.defaultKeyValueStoreId].every(x =>\n    typeof x === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(x))) {\n  throw new Error('Expected run, dataset and key-value store IDs from Apify.');\n}\nreturn [{json:{runId:run.id, dataset:run.defaultDatasetId, store:run.defaultKeyValueStoreId}}];"
+      },
+      "id": "8555d269-46ee-5299-aa29-7c2af4c061cc",
+      "name": "Check completed run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        405,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/key-value-stores/{{ $json.store }}/records/OUTPUT",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": false
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "f25cf3be-633f-5ee2-a324-befd3cf1deb2",
+      "name": "Read source report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        650,
+        170
+      ],
+      "retryOnFail": false,
+      "notes": "Select the same Apify Header Auth credential on all five HTTP Request nodes."
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/key-value-stores/{{ $('Check completed run').first().json.store }}/records/state.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": false
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "0340f7dd-9a8d-5d48-872e-60bce188d193",
+      "name": "Read state.json",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        885,
+        170
+      ],
+      "retryOnFail": false,
+      "notes": "Select the same Apify Header Auth credential on all five HTTP Request nodes."
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/datasets/{{ $('Check completed run').first().json.dataset }}/items?format=json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "bace9684-d2d0-57e4-bf09-19ee6c985209",
+      "name": "Read new entries",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        170
+      ],
+      "retryOnFail": false,
+      "notes": "Select the same Apify Header Auth credential on all five HTTP Request nodes."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { scope, input } = $('Prepare feed input').first().json;\nconst { runId } = $('Check completed run').first().json;\nconst report = $('Read source report').first().json;\nconst next = $('Read state.json').first().json;\nconst items = $input.first().json.body;\nif (!Number.isInteger(report.successfulFeeds) || report.successfulFeeds < 1 || !Array.isArray(report.sources)) {\n  throw new Error('No feed succeeded. Check URL access, budget and the OUTPUT record on run ' + runId + '.');\n}\nif (!Array.isArray(items) || items.length !== report.emitted || items.length > input.maxItems) {\n  throw new Error('Dataset and OUTPUT disagree on the number of entries. Check run ' + runId + '.');\n}\nconst ids = items.map(entry => entry?.id);\nconst seen = new Set(input.previousState.seen);\nif (ids.some(id => typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id) || seen.has(id)) || new Set(ids).size !== ids.length) {\n  throw new Error('The feed dataset contains duplicate, repeated or missing IDs. Check run ' + runId + '.');\n}\n// The Actor appends delivered IDs oldest first and retains the last 10,000.\nconst expected = [...input.previousState.seen, ...ids.slice().reverse()].slice(-10000);\nif (next.version !== 1 || !Array.isArray(next.seen) || next.seen.length !== expected.length ||\n    expected.some((id, i) => id !== next.seen[i])) {\n  throw new Error('The checkpoint does not match the complete dataset for run ' + runId + '.');\n}\nconst warnings = report.sources.filter(s => !['ok', 'duplicate_feed'].includes(s.status))\n  .map(s => 'Feed ' + s.sourceIndex + ' returned ' + s.status);\nif (report.deferred) warnings.push(report.deferred + ' more entries were deferred.');\nif (report.evicted) warnings.push(report.evicted + ' older IDs expired from the checkpoint.');\nconst subject = items.length === 1 ? '1 new feed entry' : items.length + ' new feed entries';\nconst lines = items.map((row, idx) => [\n  (idx + 1) + '. ' + row.title,\n  [row.feed, row.publishedAt].filter(Boolean).join(' | '),\n  row.url\n].filter(Boolean).join('\\n'));\nconst text = [subject, ...lines, ...warnings].join('\\n\\n');\nconst digest = { subject, text, newCount: items.length, items, warnings,\n  runId, successfulFeeds: report.successfulFeeds, deferred: report.deferred || 0, checkpointSize: next.seen.length };\n// n8n commits static data only on a successful production execution.\nif ($execution.mode === 'production') {\n  $getWorkflowStaticData('global').feedMonitor = { scope, state: { version: 1, seen: [...next.seen] } };\n}\nreturn [{json:digest}];"
+      },
+      "id": "318db351-611b-5e15-bfd8-1b1d3d43c5cf",
+      "name": "Build digest and checkpoint",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1365,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## One digest from multiple feeds\n1. Create a Header Auth credential named **Authorization** with value **Bearer YOUR_APIFY_TOKEN**. Select it on all five HTTP Request nodes.\n2. Open **Feed settings** and replace the two PyPI URLs if needed.\n3. Test once and inspect **Build digest and checkpoint**. Runs are billable, capped at $0.01 each.\n4. Publish only when ready for daily runs. Manual tests do not save the checkpoint.",
+        "width": 735,
+        "height": 285,
+        "color": 5
+      },
+      "id": "62a276a4-933d-531e-88ab-a68610cb59da",
+      "name": "Setup guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -915,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Use the result\nRead **subject** and **text** as plain text or split **items** into rows. Append your delivery step after the digest. Filter on **newCount > 0** for alerts. Inspect **warnings** for partial feed failures.\n\nKeep scheduled runs sequential and let downstream errors stop the workflow so the checkpoint can be retried.",
+        "width": 595,
+        "height": 265,
+        "color": 4
+      },
+      "id": "09c17a35-a7b6-5682-84dc-09453daef6fd",
+      "name": "Delivery guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        960,
+        -255
+      ]
+    }
+  ],
+  "connections": {
+    "Manual test": {
+      "main": [
+        [
+          {
+            "node": "Feed settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily at 09 UTC": {
+      "main": [
+        [
+          {
+            "node": "Feed settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Feed settings": {
+      "main": [
+        [
+          {
+            "node": "Prepare feed input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare feed input": {
+      "main": [
+        [
+          {
+            "node": "Start feed monitor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start feed monitor": {
+      "main": [
+        [
+          {
+            "node": "Still running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still running": {
+      "main": [
+        [
+          {
+            "node": "Wait for same run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check completed run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for same run": {
+      "main": [
+        [
+          {
+            "node": "Still running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check completed run": {
+      "main": [
+        [
+          {
+            "node": "Read source report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read source report": {
+      "main": [
+        [
+          {
+            "node": "Read state.json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read state.json": {
+      "main": [
+        [
+          {
+            "node": "Read new entries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read new entries": {
+      "main": [
+        [
+          {
+            "node": "Build digest and checkpoint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC",
+    "executionTimeout": 480
+  },
+  "pinData": {}
+}

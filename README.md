@@ -1,4 +1,20 @@
-# Five n8n workflows for Apify
+# Workflow Lab · Apify examples for n8n, Make and AI agents
+
+**[Try the browser demos](https://alt43-uno.github.io/n8n-apify-workflows/)** · [Workflow downloads](https://alt43-uno.github.io/n8n-apify-workflows/resources.html) · [Release archive](https://github.com/Alt43-uno/n8n-apify-workflows/releases/latest)
+
+Start with a local example. Try a supplier ZIP, compare prices by SKU, export video markers, inspect OCR citations or deduplicate an RSS feed. The browser demos run on your device with no API key. Live Apify runs can cost money.
+
+| Task | Browser guide | Make | n8n with Google | Agent skill |
+| --- | --- | --- | --- | --- |
+| Pack new supplier images | [ZIP demo and video](https://alt43-uno.github.io/n8n-apify-workflows/supplier-images-to-zip.html) | [ZIP](integrations/make/zip/) | [Catalog to Drive](integrations/n8n/catalog/) | [Supplier](skills/apify-supplier-asset-delta/) |
+| Compare supplier prices | [Price changes](https://alt43-uno.github.io/n8n-apify-workflows/compare-prices-by-sku.html) | [SKU comparison](integrations/make/prices/) | [Catalog to Drive](integrations/n8n/catalog/) | [Supplier](skills/apify-supplier-asset-delta/) |
+| Cite scanned documents | [PDF demo and video](https://alt43-uno.github.io/n8n-apify-workflows/pdf-ocr-to-markdown.html) | [PDF](integrations/make/pdf/) | [Sheets to Markdown](integrations/n8n/pdf/) | [Citations](skills/apify-pdf-citation-audit/) |
+| Find video cuts | [Shots demo and video](https://alt43-uno.github.io/n8n-apify-workflows/video-contact-sheet.html) | [Storyboard](integrations/make/video/) | [Sheets to contact sheet](integrations/n8n/video/) | [Opening review](skills/apify-video-opening-review/) |
+| Log new releases | [Feed deduplication](https://alt43-uno.github.io/n8n-apify-workflows/rss-feed-deduplication.html) | [RSS](integrations/make/rss/) | [Feed to Sheets](integrations/n8n/rss/) | — |
+
+See the [Google workflow setup](integrations/n8n/), [Make import notes](integrations/make/) and [offline skill previews](skills/). The five [written guides](guides/) include example inputs, results and budget calculations. Use fictional data on the first run. The new Google workflows were tested using local API substitutes. Make Cloud import and live Google OAuth remain unverified.
+
+## Five standalone n8n workflows
 
 Compare supplier price lists, turn scanned PDFs into searchable passages, collect new feed entries, audit a ZIP download or review the first three seconds of a video ad. Each workflow uses built-in n8n nodes and includes a small example you can run manually.
 
@@ -6,7 +22,7 @@ Compare supplier price lists, turn scanned PDFs into searchable passages, collec
 
 The workflow files are free to download. **The Apify Actors charge for results.** We publish these Actors and earn a share of paid usage. Check the linked prices before executing a workflow. Your n8n provider may also charge for executions.
 
-## Choose a workflow
+### Choose a workflow
 
 | Guide and sample output | Import file | Actor rate per 1,000 results | Event budget per run |
 | --- | --- | ---: | ---: |

@@ -1,0 +1,1099 @@
+{
+  "name": "Archive supplier photo changes by SKU from Google Sheets to Drive",
+  "nodes": [
+    {
+      "name": "Run catalog check",
+      "id": "4819d005-8528-523f-8e49-93bdf7d16bdc",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Settings",
+      "id": "e1307e44-4ed2-5a32-958d-0147ff2ad185",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        230,
+        0
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"spreadsheetId\": \"\",\n  \"folderId\": \"\",\n  \"allowedHosts\": [\n    \"images.supplier.example\"\n  ],\n  \"runActors\": false\n}",
+        "options": {}
+      }
+    },
+    {
+      "name": "Run paid checks?",
+      "id": "2fa174d3-8c98-5716-b0b3-f8d0176a6264",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1150,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1d647caf-f3a3-50f7-a672-6199aa58c638",
+              "leftValue": "={{ $json.runActors }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Check settings",
+      "id": "abcd9d4a-330b-5dcd-b377-0fe063fc9077",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { spreadsheetId, folderId, allowedHosts, runActors } = $input.first().json;\nconst validId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{10,150}$/.test(id);\nif (!validId(spreadsheetId) || !validId(folderId)) throw new Error('Open Settings and paste the spreadsheet ID and My Drive folder ID, without the surrounding URLs.');\nif (!Array.isArray(allowedHosts) || !allowedHosts.length || allowedHosts.some(h => typeof h !== 'string' || !/^(?:[a-z0-9][a-z0-9-]*\\.)+[a-z]{2,63}$/.test(h))) throw new Error('Set allowedHosts to your supplier’s public hostnames in lowercase. Do not include paths or wildcards.');\nif (typeof runActors !== 'boolean') throw new Error('runActors must be a JSON boolean.');\nreturn [{json: { spreadsheetId, folderId, allowedHosts, runActors }}];"
+      }
+    },
+    {
+      "name": "Read three tabs",
+      "id": "9cf1a39f-42ec-58e0-9a15-eab00da16116",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        690,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Check settings').first().json.spreadsheetId }}/values:batchGet?ranges=Catalog%21A%3AB&ranges=PhotoState%21A%3AI&ranges=Hashes%21A%3AC&valueRenderOption=UNFORMATTED_VALUE",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "name": "Validate snapshots",
+      "id": "63cb4f1c-9e12-5759-9f3c-705244eef678",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Check settings').first().json;\nconst sheet = $input.first().json;\nif (sheet.spreadsheetId !== cfg.spreadsheetId || sheet.valueRanges?.length !== 3) throw new Error('Expected three ranges in the configured spreadsheet.');\nfunction rows(index, title, header, max) {\n  const values = sheet.valueRanges[index]?.values;\n  if (!Array.isArray(values) || JSON.stringify(values[0]) !== JSON.stringify(header.split(','))) throw new Error('Check the header in ' + title + ' against the sample CSV.');\n  if (values.length - 1 > max) throw new Error(title + ' exceeds its ' + max + ' row limit. No Actors started.');\n  const out = values.slice(1);\n  if (out.some(row => !Array.isArray(row) || !row[0] || row.some(v => typeof v !== 'string' || v.trim() !== v))) throw new Error(title + ' needs contiguous plain-text rows with no surrounding whitespace.');\n  if (new Set(out.map(row => row[0])).size !== out.length) throw new Error('Duplicate key in ' + title);\n  return out;\n}\nconst catalog = rows(0, 'Catalog', 'sku,photoUrl', 8);\nconst state = rows(1, 'PhotoState', 'sku,photoUrl,sha256,driveFileId,entry,catalogChange,photoChange,zipStatus,checkedAt', 16);\nconst hashes = rows(2, 'Hashes', 'sha256,driveFileId,contentType', 500);\nif (!catalog.length) throw new Error('Catalog must contain a complete, non-empty snapshot.');\nif (hashes.length + catalog.length > 500) throw new Error('Not enough Hashes capacity for a worst-case run. Start another workbook before continuing.');\nconst skuOK = s => /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(s);\nfunction validUrl(url) {\n  if (typeof url !== 'string' || url.length > 2048 || /[\\s\\\\?#\\x00-\\x1f]/.test(url)) return false;\n  const m = /^https:\\/\\/([a-z0-9.-]+)\\/.+$/.exec(url);\n  return m && cfg.allowedHosts.includes(m[1]) && (!cfg.runActors || !m[1].endsWith('.example'));\n}\nfor (const [sku, url] of catalog) {\n  if (!skuOK(sku) || !validUrl(url)) throw new Error('Check SKU and public HTTPS URL in Catalog. Use an allowed host without credentials, query or fragment. Replace sample hosts before paid runs.');\n}\nconst registry = new Map();\nfor (const [hash, id, type] of hashes) {\n  if (!/^[a-f0-9]{64}$/.test(hash) || !/^[A-Za-z0-9_-]{10,150}$/.test(id) || !/^image\\/(jpeg|png|webp|avif|gif)$/.test(type)) throw new Error('Invalid hash, Drive ID or image type in Hashes.');\n  registry.set(hash, id);\n}\nconst previousRows = [];\nfor (const [sku, photoUrl, hash, id, entry, change, photo, status, checkedAt] of state) {\n  const ok = ['new','changed','unchanged','retry','removed'].includes(photo);\n  if (!skuOK(sku) || !ok || !['added','changed','removed','unchanged'].includes(change) || (change === 'removed') !== (photo === 'removed') || !status || !checkedAt) throw new Error('Invalid PhotoState row. Restore the last successful sheet.');\n  if (!hash && photo === 'retry' && !photoUrl && !id && !entry) continue;\n  if (!validUrl(photoUrl) || !registry.has(hash) || registry.get(hash) !== id || entry !== 'files/' + hash + '.bin') throw new Error('PhotoState link missing or inconsistent with Hashes.');\n  if (photo !== 'removed') previousRows.push({sku, photoUrl});\n}\nif (previousRows.length > 8) throw new Error('At most eight previously active SKUs are supported.');\nconst currentRows = catalog.map(([sku, photoUrl]) => ({sku, photoUrl}));\nreturn [{json: {\n  diffInput: { previousRows, currentRows, keyFields:['sku'], duplicates:'error', includeUnchanged:false, maxResults:16 },\n  state, hashes, runActors:cfg.runActors, snapshot: JSON.stringify(sheet.valueRanges.map(r => r.values))\n}}];"
+      }
+    },
+    {
+      "name": "Preview only",
+      "id": "06e824f9-a902-54fb-a7e1-214afc445ab6",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const {diffInput,hashes} = $input.first().json;\nreturn [{json:{\n  mode:'preview', previousSKUs:diffInput.previousRows.length, currentSKUs:diffInput.currentRows.length,\n  knownHashes:hashes.length, maxChargeUsdPerAttempt:0.03,\n  next:'No Actor, Drive or write requests were made. To proceed, replace sample URLs, review the limits and set runActors to true.'\n}}];"
+      }
+    },
+    {
+      "name": "Any new files?",
+      "id": "ad8b9d25-36ef-5816-b363-074976b97b3a",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3220,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1265f39-0b34-5310-bfb6-994ff9b1b8fe",
+              "leftValue": "={{ $json.needsDrive }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Compare SKU links",
+      "id": "31a0b7c5-3744-5139-a17c-1406ffe323e1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1380,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/mndgns~dataset-diff-price-changes/run-sync?maxTotalChargeUsd=0.01",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.diffInput }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 210000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "name": "Check Diff",
+      "id": "f5967486-8b35-5e99-9c50-573c3388c369",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1610,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json;\nconst { previousRows, currentRows } = $('Validate snapshots').first().json.diffInput;\nconst id = /^https:\\/\\/api\\.apify\\.com\\/v2\\/key-value-stores\\/([a-zA-Z0-9]{17})\\/records\\/changes\\.json(?:\\?|$)/.exec(r.jsonUrl || '');\nconst { added, changed, removed, unchanged } = r.totals || {};\nif (!id || ![added, changed, removed, unchanged].every(n => Number.isSafeInteger(n) && n >= 0)\n    || added + changed + unchanged !== currentRows.length || removed + changed + unchanged !== previousRows.length\n    || r.previous?.rows !== previousRows.length || r.current?.rows !== currentRows.length\n    || r.truncated !== false || r.budgetLimited !== false || r.offset !== 0 || r.nextOffset !== null\n    || r.emitted !== r.eligible || r.emitted !== added + changed + removed) {\n  throw new Error('Missing or partial Diff result. Check the Apify run before retrying. ZIP was not started.');\n}\nreturn [{json: {storeId:id[1], totals:r.totals, emitted:r.emitted}}];"
+      }
+    },
+    {
+      "name": "Get changes",
+      "id": "a2092967-5560-5e19-987c-6682428a04d7",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/key-value-stores/{{ $json.storeId }}/records/changes.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 210000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "name": "Plan photo checks",
+      "id": "e358ef6a-31e1-554e-9e2b-131865370337",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2070,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const {diffInput, hashes} = $('Validate snapshots').first().json;\nconst {emitted, totals} = $('Check Diff').first().json;\nconst changes = $input.first().json.body;\nif (!Array.isArray(changes) || changes.length !== emitted) throw new Error('Incomplete changes.json.');\nconst old = new Map(diffInput.previousRows.map(row => [row.sku, row.photoUrl]));\nconst now = new Map(diffInput.currentRows.map(row => [row.sku, row.photoUrl]));\nconst statuses = new Map();\nfor (const {before, after, status} of changes) {\n  const sku = (after || before)?.sku;\n  if (!sku || statuses.has(sku) || !['added','changed','removed'].includes(status)\n    || (before && before.sku !== sku) || old.get(sku) !== before?.photoUrl || now.get(sku) !== after?.photoUrl\n    || (status === 'added') !== !before || (status === 'removed') !== !after || old.get(sku) === now.get(sku)) throw new Error('Invalid Diff row. ZIP was not started.');\n  statuses.set(sku, status);\n}\nfor (const sku of new Set([...old.keys(), ...now.keys()])) {\n  if (!statuses.has(sku) && old.get(sku) !== now.get(sku)) throw new Error('Missing SKU in changes.json.');\n}\nfor (const status of ['added','changed','removed']) {\n  if (changes.filter(c => c.status === status).length !== totals[status]) throw new Error('Diff count mismatch.');\n}\n// Re-fetch unchanged URLs too. Suppliers can replace a file in place.\nconst urls = [...now.values()];\nreturn [{json:{\n  changes: [...statuses.entries()],\n  zipInput:{urls, knownHashes:hashes.map(row => row[0]), naming:'hash', allowHtml:false, maxFileMiB:2, maxTotalMiB:4}\n}}];"
+      }
+    },
+    {
+      "name": "Check photo bytes",
+      "id": "73ec15d5-da92-598f-aabc-d90176f6f818",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2300,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/mndgns~bulk-file-downloader-delta-zip/run-sync?maxTotalChargeUsd=0.02",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.zipInput }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 210000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "name": "Check ZIP",
+      "id": "553c4239-e121-5783-af48-dfeb8116951c",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2530,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json;\nconst expected = $('Plan photo checks').first().json.zipInput.urls.length;\nconst a = /^https:\\/\\/api\\.apify\\.com\\/v2\\/key-value-stores\\/([a-zA-Z0-9]{17})\\/records\\/archive\\.zip(?:\\?|$)/.exec(r.archiveUrl || '');\nconst m = /^https:\\/\\/api\\.apify\\.com\\/v2\\/key-value-stores\\/([a-zA-Z0-9]{17})\\/records\\/manifest\\.json(?:\\?|$)/.exec(r.manifestUrl || '');\nconst counts = Object.values(r.statusCounts || {});\nif (!a || !m || a[1] !== m[1] || r.requested !== expected\n  || ![r.saved, r.savedBytes, r.archiveBytes, ...counts].every(n => Number.isSafeInteger(n) && n >= 0)\n  || counts.reduce((a,b) => a+b, 0) !== expected || (r.statusCounts.saved || 0) !== r.saved\n  || r.archiveBytes <= r.savedBytes || r.archiveBytes > 4500000 || r.savedBytes > 4*1024*1024) {\n  throw new Error('Unexpected ZIP summary or size. Inspect the Apify run. Nothing was committed.');\n}\nconst {saved, savedBytes, statusCounts, archiveBytes} = r;\nreturn [{json:{storeId:m[1], saved, savedBytes, statusCounts, archiveBytes}}];"
+      }
+    },
+    {
+      "name": "Get manifest",
+      "id": "7ffc64e0-c612-5c6a-b77d-92e2b9d8789a",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2760,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/key-value-stores/{{ $json.storeId }}/records/manifest.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 210000,
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "name": "Reconcile SKUs",
+      "id": "4224576f-c6fd-5bdb-a78b-73d105f2fb30",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2990,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $input.first().json.body;\nconst {zipInput, changes} = $('Plan photo checks').first().json;\nconst {diffInput, hashes, state} = $('Validate snapshots').first().json;\nconst summary = $('Check ZIP').first().json;\nconst fail = () => { throw new Error('Inconsistent ZIP manifest. Drive and Sheets were not changed.'); };\nif (!Array.isArray(rows) || rows.length !== zipInput.urls.length) fail();\nconst history = new Map(hashes.map(([hash, id]) => [hash, id]));\nconst old = new Map(state.filter(r => r[6] !== 'removed').map(r => [r[0], r]));\nconst statuses = new Map(changes);\nconst added = new Map();\nconst output = [];\nlet bytes = 0;\nfor (const [i, row] of rows.entries()) {\n  const {sku, photoUrl} = diffInput.currentRows[i];\n  const {status, index, sha256:hash, duplicateOf} = row;\n  const prior = old.get(sku);\n  const catalogChange = statuses.get(sku) || 'unchanged';\n  if (index !== i+1 || !/^[a-z_]{2,50}$/.test(status) || !Object.hasOwn(summary.statusCounts,status)) fail();\n  let source = row;\n  if (['duplicate_url','duplicate_content'].includes(status)) {\n    if (!Number.isInteger(duplicateOf) || duplicateOf < 1 || duplicateOf >= index) fail();\n    source = rows[duplicateOf-1];\n    if (status === 'duplicate_url' && photoUrl !== zipInput.urls[duplicateOf-1]) fail();\n    if (status === 'duplicate_content' && !['unchanged','saved'].includes(source.status)) fail();\n    if (source.sha256 !== hash) fail();\n    if (source.status === 'duplicate_content') source = rows[source.duplicateOf-1];\n  }\n  if (!['saved','unchanged'].includes(source.status)) {\n    // Never put a failed URL or hash into the next comparison baseline.\n    output.push([sku, ...(prior?.slice(1,5) || ['','','','']), catalogChange,'retry',source.status]);\n    continue;\n  }\n  if (!/^[0-9a-f]{64}$/.test(hash) || !Number.isSafeInteger(row.sizeBytes) || row.sizeBytes < 1 || row.sizeBytes > 2*1024*1024) fail();\n  const entry = 'files/' + hash + '.bin';\n  if (source.status === 'unchanged' && !history.has(hash)) fail();\n  if (source.status === 'saved' && (history.has(hash) || source.entry !== entry)) fail();\n  if (status === 'saved') {\n    if (added.has(hash)) fail();\n    if (!/^image\\/(jpeg|png|webp|avif|gif)$/.test(row.contentType)) throw new Error('Unexpected media type at photo ' + index + '. Replace the URL with a direct image. No ZIP uploaded.');\n    bytes += row.sizeBytes;\n    added.set(hash, row.contentType);\n  }\n  if (!added.has(hash) && !history.has(hash)) fail();\n  const photoChange = !prior?.[2] ? 'new' : (prior[2] === hash ? 'unchanged' : 'changed');\n  output.push([sku, photoUrl, hash, history.get(hash) || '', entry, catalogChange, photoChange, status]);\n}\nfor (const [key, n] of Object.entries(summary.statusCounts)) if (rows.filter(row => row.status === key).length !== n) fail();\nif (summary.saved !== added.size || summary.savedBytes !== bytes) fail();\nfor (const [sku, status] of changes) {\n  if (status === 'removed') output.push([...old.get(sku).slice(0,5), 'removed','removed','not_requested']);\n}\nreturn [{json:{ output, newFiles:[...added], fingerprintInput:[...added.keys()].sort().join(','), needsDrive:added.size > 0 }}];"
+      }
+    },
+    {
+      "name": "Upload needed?",
+      "id": "b7be6d1a-2f32-53eb-b2d1-048cfa4d4728",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4140,
+        -220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7f3e1199-ddda-5e2a-8385-a15e81c9899f",
+              "leftValue": "={{ $json.upload }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Fingerprint file set",
+      "id": "c8523493-1baf-548e-a20d-e508f033ffb4",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        3450,
+        -220
+      ],
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "encoding": "hex",
+        "binaryData": false,
+        "dataPropertyName": "batchHash",
+        "value": "={{ $json.fingerprintInput }}"
+      }
+    },
+    {
+      "name": "Find matching ZIP",
+      "id": "a1a616e6-74af-5939-95d2-7e9ba33e0692",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3680,
+        -220
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.googleapis.com/drive/v3/files?q={{ encodeURIComponent(\"'\" + $('Check settings').first().json.folderId + \"' in parents and trashed = false and name = 'catalog-\" + $json.batchHash + \".zip'\") }}&pageSize=2&fields=nextPageToken,incompleteSearch,files(id,name,size,sha256Checksum,appProperties,mimeType)",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "name": "Check existing ZIP",
+      "id": "e7cb4ce2-f898-5114-a1c0-7c438c48d28e",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3910,
+        -220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json;\nconst digest = $('Fingerprint file set').first().json.batchHash;\nif (!/^[a-f0-9]{64}$/.test(digest) || !Array.isArray(r.files) || r.files.length > 1 || r.nextPageToken || r.incompleteSearch) {\n  throw new Error('Drive returned an ambiguous match. Inspect the destination folder before retrying.');\n}\nconst name = 'catalog-' + digest + '.zip';\nconst file = r.files[0];\nif (file && (file.name !== name || file.mimeType !== 'application/zip'\n  || !/^[a-zA-Z0-9_-]{10,150}$/.test(file.id) || !Number.isSafeInteger(Number(file.size))\n  || Number(file.size) <= $('Check ZIP').first().json.savedBytes || Number(file.size) > 4500000\n  || file.appProperties?.catalogSet !== digest || !/^[0-9a-f]{64}$/.test(file.sha256Checksum)\n  || file.appProperties?.catalogZip !== file.sha256Checksum)) {\n  throw new Error('The matching Drive file has unexpected metadata or content. Nothing was overwritten.');\n}\nreturn [{json:{upload:!file, name, batchHash:digest, driveFileId:file?.id || '', result:'reused'}}];"
+      }
+    },
+    {
+      "name": "Build update",
+      "id": "68f768e9-807d-5e41-8e19-ccecbdee7bfd",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5750,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const {output, newFiles} = $('Reconcile SKUs').first().json;\nconst {hashes} = $('Validate snapshots').first().json;\nconst {driveFileId='', result='skipped'} = $input.first().json;\nif (newFiles.length && !driveFileId) throw new Error('No verified Drive ID. Nothing committed.');\nconst time = new Date().toISOString();\nconst values = output.map(row => {\n  const copy = [...row, time];\n  if (row[2] && !row[3]) copy[3] = driveFileId;\n  return copy;\n});\nconst retry = values.filter(row => row[6] === 'retry').map(row => ({sku:row[0], reason:row[7]}));\nconst counts = {};\nfor (const row of values) counts[row[6]] = (counts[row[6]] || 0) + 1;\nconst report = {\n  complete:retry.length === 0, checkedAt:time, archive:result, driveFileId:driveFileId || null,\n  filesAdded:newFiles.length, knownHashes:hashes.length + newFiles.length,\n  catalog:$('Check Diff').first().json.totals, photos:counts, retry,\n  rows:values.map(([sku,,sha256,driveFileId,entry,catalogChange,photoChange,zipStatus]) => ({sku,catalogChange,photoChange,zipStatus,sha256,driveFileId,entry}))\n};\n// A fixed-size replacement also clears any removed SKUs from older reports.\nwhile (values.length < 16) values.push(Array(9).fill(''));\nconst data = [{range:'PhotoState!A2:I17', values}];\nif (newFiles.length) {\n  const start = hashes.length + 2;\n  data.push({range:'Hashes!A'+start+':C'+(start+newFiles.length-1), values:newFiles.map(([hash,type]) => [hash,driveFileId,type])});\n}\nreturn [{json:{ body:{valueInputOption:'RAW', data}, report }}];"
+      }
+    },
+    {
+      "name": "Restore ZIP binary",
+      "id": "26689612-61ac-5c28-91ce-7541fffea009",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4830,
+        -440
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{json:{}, binary:$('Download ZIP').first().binary}];"
+      }
+    },
+    {
+      "name": "Download ZIP",
+      "id": "6871c41f-82c4-51fb-be2b-e1c41b14e194",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4370,
+        -440
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/key-value-stores/{{ $('Check ZIP').first().json.storeId }}/records/archive.zip",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 210000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "name": "Hash ZIP bytes",
+      "id": "d1614e33-cbc0-572f-ae73-b09d20b0df38",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        4600,
+        -440
+      ],
+      "parameters": {
+        "action": "hash",
+        "type": "SHA256",
+        "encoding": "hex",
+        "binaryData": true,
+        "dataPropertyName": "zipHash",
+        "binaryPropertyName": "data"
+      }
+    },
+    {
+      "name": "Prepare Drive upload",
+      "id": "04c30df9-6ca3-53a1-a5ce-d15d32becaa6",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5060,
+        -440
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const zip = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst hash = $('Hash ZIP bytes').first().json.zipHash;\nconst {name, batchHash} = $('Check existing ZIP').first().json;\nif (!/^[0-9a-f]{64}$/.test(hash) || zip.length !== $('Check ZIP').first().json.archiveBytes || zip.readUInt32LE(0) !== 0x04034b50) throw new Error('Bad ZIP signature or size.');\nconst boundary = 'catalog_' + hash.slice(0,40);\nif (zip.includes(Buffer.from('--'+boundary))) throw new Error('Unexpected multipart boundary in ZIP.');\nconst metadata = {name, parents:[$('Check settings').first().json.folderId], mimeType:'application/zip', appProperties:{catalogSet:batchHash,catalogZip:hash}};\nconst head = '--'+boundary+'\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n'+JSON.stringify(metadata)+'\\r\\n--'+boundary+'\\r\\nContent-Type: application/zip\\r\\n\\r\\n';\nconst body = Buffer.concat([Buffer.from(head),zip,Buffer.from('\\r\\n--'+boundary+'--\\r\\n')]);\nconst data = await this.helpers.prepareBinaryData(body,'upload.bin','multipart/related; boundary='+boundary);\ndata.mimeType = 'multipart/related; boundary='+boundary;\nreturn [{json:{},binary:{data}}];"
+      }
+    },
+    {
+      "name": "Upload to My Drive",
+      "id": "7c5de257-e33a-5c03-8692-fd2bcc5c85c3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5290,
+        -440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size,sha256Checksum,appProperties,mimeType",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "name": "Verify upload",
+      "id": "92e0c920-9af8-555c-a069-00c4105f4a87",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5520,
+        -440
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const file = $input.first().json;\nconst {name, batchHash} = $('Check existing ZIP').first().json;\nif (!/^[a-zA-Z0-9_-]{10,150}$/.test(file.id) || file.name !== name || file.mimeType !== 'application/zip' ||\n  Number(file.size) !== $('Check ZIP').first().json.archiveBytes || file.sha256Checksum !== $('Hash ZIP bytes').first().json.zipHash ||\n  file.appProperties?.catalogSet !== batchHash || file.appProperties?.catalogZip !== file.sha256Checksum) throw new Error('Drive upload could not be verified. Inspect the folder and retry from the trigger.');\nreturn [{json:{driveFileId:file.id, result:'uploaded'}}];"
+      }
+    },
+    {
+      "name": "Recheck three tabs",
+      "id": "a4067f6e-9eda-5f19-8538-0754c4dab187",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5980,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Check settings').first().json.spreadsheetId }}/values:batchGet?ranges=Catalog%21A%3AB&ranges=PhotoState%21A%3AI&ranges=Hashes%21A%3AC&valueRenderOption=UNFORMATTED_VALUE",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "name": "Detect concurrent edits",
+      "id": "505ae32e-3460-5242-bec0-fba294187bc6",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6210,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const sheet = $input.first().json;\nif (sheet.spreadsheetId !== $('Check settings').first().json.spreadsheetId ||\n  JSON.stringify(sheet.valueRanges.map(r => r.values)) !== $('Validate snapshots').first().json.snapshot) {\n  throw new Error('Sheet changed during processing. No cells were written. Stop other writers and retry from the trigger.');\n}\nreturn [{json:$('Build update').first().json.body}];"
+      }
+    },
+    {
+      "name": "Write state and hashes",
+      "id": "e63d68e9-f975-523d-b637-52694064b4f1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Check settings').first().json.spreadsheetId }}/values:batchUpdate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "name": "Catalog report",
+      "id": "86c01313-39a4-553f-bd8f-399d5abd7154",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6670,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const response = $input.first().json;\nconst {body, report} = $('Build update').first().json;\nif (response.spreadsheetId !== $('Check settings').first().json.spreadsheetId ||\n    response.responses?.length !== body.data.length ||\n    !response.responses.every(r => r.updatedCells > 0)) throw new Error('Could not confirm the Sheets write. Check PhotoState before retrying.');\nreturn [{json:report}];"
+      }
+    },
+    {
+      "name": "Start here",
+      "id": "10fe19cd-fd3b-53dd-a0c9-a3c448f3c88d",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -220
+      ],
+      "parameters": {
+        "content": "## 1   Start in preview mode\nImport the three sample tabs. Set the spreadsheet and My Drive folder IDs in **Settings**. Select Google Sheets OAuth on the three Sheets requests. Leave **runActors** false for a read-only check.",
+        "width": 1040,
+        "height": 170,
+        "color": 4
+      }
+    },
+    {
+      "name": "Actor setup",
+      "id": "4332e30d-ad95-563a-8860-1797b57f0a3b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        -220
+      ],
+      "parameters": {
+        "content": "## 2   Compare supplier links, then check the photo bytes\nUse an Apify Header Auth credential on all five Apify requests. Replace the sample host and photo URLs before changing **runActors** to true. Each attempt allows up to $0.01 on Diff and $0.02 on ZIP. Unchanged links are checked for new bytes.",
+        "width": 1740,
+        "height": 165,
+        "color": 5
+      }
+    },
+    {
+      "name": "Drive setup",
+      "id": "f439fa35-8d37-563a-9cd2-398c81dfcb70",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3450,
+        -660
+      ],
+      "parameters": {
+        "content": "## 3   Upload one verified archive per new file set\nSelect Google Drive OAuth on **Find matching ZIP** and **Upload to My Drive**. A rerun can reuse an intact matching ZIP. No new bytes means no Drive calls.",
+        "width": 1820,
+        "height": 160,
+        "color": 6
+      }
+    },
+    {
+      "name": "Status instructions",
+      "id": "37424d63-6e19-53f8-8685-2024cb57c028",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5750,
+        -220
+      ],
+      "parameters": {
+        "content": "## 4   Check the report\nUse one writer per workbook. Successful photos advance the baseline. Rows marked **retry** retain the last good version. Check the reason, correct the source and rerun from the trigger.",
+        "width": 1020,
+        "height": 165,
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "Run catalog check": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Check settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check settings": {
+      "main": [
+        [
+          {
+            "node": "Read three tabs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read three tabs": {
+      "main": [
+        [
+          {
+            "node": "Validate snapshots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate snapshots": {
+      "main": [
+        [
+          {
+            "node": "Run paid checks?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run paid checks?": {
+      "main": [
+        [
+          {
+            "node": "Compare SKU links",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preview only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare SKU links": {
+      "main": [
+        [
+          {
+            "node": "Check Diff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Diff": {
+      "main": [
+        [
+          {
+            "node": "Get changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get changes": {
+      "main": [
+        [
+          {
+            "node": "Plan photo checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan photo checks": {
+      "main": [
+        [
+          {
+            "node": "Check photo bytes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check photo bytes": {
+      "main": [
+        [
+          {
+            "node": "Check ZIP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check ZIP": {
+      "main": [
+        [
+          {
+            "node": "Get manifest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get manifest": {
+      "main": [
+        [
+          {
+            "node": "Reconcile SKUs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile SKUs": {
+      "main": [
+        [
+          {
+            "node": "Any new files?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any new files?": {
+      "main": [
+        [
+          {
+            "node": "Fingerprint file set",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fingerprint file set": {
+      "main": [
+        [
+          {
+            "node": "Find matching ZIP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find matching ZIP": {
+      "main": [
+        [
+          {
+            "node": "Check existing ZIP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check existing ZIP": {
+      "main": [
+        [
+          {
+            "node": "Upload needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload needed?": {
+      "main": [
+        [
+          {
+            "node": "Download ZIP",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download ZIP": {
+      "main": [
+        [
+          {
+            "node": "Hash ZIP bytes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hash ZIP bytes": {
+      "main": [
+        [
+          {
+            "node": "Restore ZIP binary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore ZIP binary": {
+      "main": [
+        [
+          {
+            "node": "Prepare Drive upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Drive upload": {
+      "main": [
+        [
+          {
+            "node": "Upload to My Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to My Drive": {
+      "main": [
+        [
+          {
+            "node": "Verify upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify upload": {
+      "main": [
+        [
+          {
+            "node": "Build update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build update": {
+      "main": [
+        [
+          {
+            "node": "Recheck three tabs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recheck three tabs": {
+      "main": [
+        [
+          {
+            "node": "Detect concurrent edits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect concurrent edits": {
+      "main": [
+        [
+          {
+            "node": "Write state and hashes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write state and hashes": {
+      "main": [
+        [
+          {
+            "node": "Catalog report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "tags": []
+}

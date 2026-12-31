@@ -1,0 +1,540 @@
+{
+  "name": "Compare two supplier lists and group SKUs for review",
+  "flow": [
+    {
+      "id": 1,
+      "module": "http:ActionSendDataAPIKeyAuth",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/actors/mndgns~dataset-diff-price-changes/runs",
+        "serializeUrl": false,
+        "method": "post",
+        "headers": [],
+        "qs": [
+          {
+            "name": "maxTotalChargeUsd",
+            "value": "0.02"
+          },
+          {
+            "name": "timeout",
+            "value": "110"
+          },
+          {
+            "name": "waitForFinish",
+            "value": "60"
+          }
+        ],
+        "bodyType": "raw",
+        "parseResponse": true,
+        "timeout": "90",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": false,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": false,
+        "contentType": "application/json",
+        "data": "{\n  \"previousRows\": [\n    {\n      \"sku\": \"A42\",\n      \"price\": 25\n    },\n    {\n      \"sku\": \"B18\",\n      \"price\": 14\n    },\n    {\n      \"sku\": \"C27\",\n      \"price\": 50\n    }\n  ],\n  \"currentRows\": [\n    {\n      \"sku\": \"D35\",\n      \"price\": 18\n    },\n    {\n      \"sku\": \"B18\",\n      \"price\": 14.01\n    },\n    {\n      \"sku\": \"A42\",\n      \"price\": 20\n    }\n  ],\n  \"keyFields\": [\n    \"sku\"\n  ],\n  \"numericFields\": [\n    \"price\"\n  ],\n  \"minAbsoluteDelta\": 0.05,\n  \"duplicates\": \"error\",\n  \"includeUnchanged\": false,\n  \"offset\": 0,\n  \"maxResults\": 50\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0,
+          "name": "Compare supplier lists"
+        },
+        "restore": {
+          "expect": {
+            "method": {
+              "mode": "chose",
+              "label": "POST"
+            },
+            "headers": {
+              "mode": "chose"
+            },
+            "qs": {
+              "mode": "chose",
+              "items": [
+                null,
+                null,
+                null
+              ]
+            },
+            "bodyType": {
+              "label": "Raw"
+            },
+            "contentType": {
+              "label": "JSON (application/json)"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "auth",
+            "type": "keychain:apikeyauth",
+            "label": "Credentials",
+            "required": true
+          },
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate HTTP errors",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden",
+            "label": "Use modern decompression"
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "module": "http:ActionSendDataAPIKeyAuth",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/actor-runs/{{1.data.data.id}}",
+        "serializeUrl": false,
+        "method": "get",
+        "headers": [],
+        "qs": [
+          {
+            "name": "waitForFinish",
+            "value": "60"
+          }
+        ],
+        "bodyType": "",
+        "parseResponse": true,
+        "timeout": "90",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": false,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": false
+      },
+      "metadata": {
+        "designer": {
+          "x": 320,
+          "y": 0,
+          "name": "Check the same run"
+        },
+        "restore": {
+          "expect": {
+            "method": {
+              "mode": "chose",
+              "label": "GET"
+            },
+            "headers": {
+              "mode": "chose"
+            },
+            "qs": {
+              "mode": "chose",
+              "items": [
+                null
+              ]
+            },
+            "bodyType": {
+              "label": "Empty"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "auth",
+            "type": "keychain:apikeyauth",
+            "label": "Credentials",
+            "required": true
+          },
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate HTTP errors",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden",
+            "label": "Use modern decompression"
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "module": "http:ActionSendDataAPIKeyAuth",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/key-value-stores/{{2.data.data.defaultKeyValueStoreId}}/records/OUTPUT",
+        "serializeUrl": false,
+        "method": "get",
+        "headers": [],
+        "qs": [],
+        "bodyType": "",
+        "parseResponse": true,
+        "timeout": "60",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": false,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": false
+      },
+      "metadata": {
+        "designer": {
+          "x": 640,
+          "y": 0,
+          "name": "Read the source report"
+        },
+        "restore": {
+          "expect": {
+            "method": {
+              "mode": "chose",
+              "label": "GET"
+            },
+            "headers": {
+              "mode": "chose"
+            },
+            "qs": {
+              "mode": "chose",
+              "items": []
+            },
+            "bodyType": {
+              "label": "Empty"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "auth",
+            "type": "keychain:apikeyauth",
+            "label": "Credentials",
+            "required": true
+          },
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate HTTP errors",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden",
+            "label": "Use modern decompression"
+          }
+        ]
+      },
+      "filter": {
+        "name": "Read only successful runs",
+        "conditions": [
+          [
+            {
+              "a": "{{2.data.data.status}}",
+              "o": "text:equal",
+              "b": "SUCCEEDED"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "module": "http:ActionSendDataAPIKeyAuth",
+      "version": 3,
+      "parameters": {
+        "handleErrors": true,
+        "useNewZLibDeCompress": true
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/datasets/{{2.data.data.defaultDatasetId}}/items",
+        "serializeUrl": false,
+        "method": "get",
+        "headers": [],
+        "qs": [
+          {
+            "name": "format",
+            "value": "json"
+          }
+        ],
+        "bodyType": "",
+        "parseResponse": true,
+        "timeout": "60",
+        "shareCookies": false,
+        "ca": "",
+        "rejectUnauthorized": true,
+        "followRedirect": false,
+        "useQuerystring": false,
+        "gzip": true,
+        "useMtls": false,
+        "followAllRedirects": false
+      },
+      "metadata": {
+        "designer": {
+          "x": 960,
+          "y": 0,
+          "name": "Read changed rows"
+        },
+        "restore": {
+          "expect": {
+            "method": {
+              "mode": "chose",
+              "label": "GET"
+            },
+            "headers": {
+              "mode": "chose"
+            },
+            "qs": {
+              "mode": "chose",
+              "items": [
+                null
+              ]
+            },
+            "bodyType": {
+              "label": "Empty"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "auth",
+            "type": "keychain:apikeyauth",
+            "label": "Credentials",
+            "required": true
+          },
+          {
+            "name": "handleErrors",
+            "type": "boolean",
+            "label": "Evaluate HTTP errors",
+            "required": true
+          },
+          {
+            "name": "useNewZLibDeCompress",
+            "type": "hidden",
+            "label": "Use modern decompression"
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "summary",
+            "value": "{{3.data.totals.changed}} changed, {{3.data.totals.added}} added, {{3.data.totals.removed}} missing. Returned {{3.data.emitted}} of {{3.data.eligible}} eligible rows."
+          },
+          {
+            "name": "changedSkus",
+            "value": "{{map(4.data; \"after.sku\"; \"status\"; \"changed\")}}"
+          },
+          {
+            "name": "newSkus",
+            "value": "{{map(4.data; \"after.sku\"; \"status\"; \"added\")}}"
+          },
+          {
+            "name": "missingSkus",
+            "value": "{{map(4.data; \"before.sku\"; \"status\"; \"removed\")}}"
+          },
+          {
+            "name": "reviewRows",
+            "value": "{{4.data}}"
+          },
+          {
+            "name": "truncated",
+            "value": "{{3.data.truncated}}"
+          },
+          {
+            "name": "nextOffset",
+            "value": "{{3.data.nextOffset}}"
+          },
+          {
+            "name": "budgetLimited",
+            "value": "{{3.data.budgetLimited}}"
+          },
+          {
+            "name": "csvUrl",
+            "value": "{{3.data.csvUrl}}"
+          },
+          {
+            "name": "jsonUrl",
+            "value": "{{3.data.jsonUrl}}"
+          },
+          {
+            "name": "runId",
+            "value": "{{2.data.data.id}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1280,
+          "y": 0,
+          "name": "Price review"
+        },
+        "restore": {
+          "expect": {
+            "scope": {
+              "label": "One cycle"
+            },
+            "variables": {
+              "items": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ]
+            }
+          }
+        },
+        "expect": [
+          {
+            "name": "variables",
+            "type": "array",
+            "label": "Variables",
+            "validate": {
+              "unique": {
+                "by": "name"
+              }
+            },
+            "spec": {
+              "name": "value",
+              "type": "collection",
+              "label": "Variable",
+              "spec": [
+                {
+                  "name": "name",
+                  "type": "text",
+                  "label": "Variable name",
+                  "required": true
+                },
+                {
+                  "name": "value",
+                  "type": "any",
+                  "label": "Variable value"
+                }
+              ]
+            }
+          },
+          {
+            "name": "scope",
+            "type": "select",
+            "label": "Variable lifetime",
+            "required": true,
+            "validate": {
+              "enum": [
+                "roundtrip",
+                "execution"
+              ]
+            }
+          }
+        ],
+        "interface": [
+          {
+            "name": "summary",
+            "type": "any",
+            "label": "summary"
+          },
+          {
+            "name": "changedSkus",
+            "type": "any",
+            "label": "changedSkus"
+          },
+          {
+            "name": "newSkus",
+            "type": "any",
+            "label": "newSkus"
+          },
+          {
+            "name": "missingSkus",
+            "type": "any",
+            "label": "missingSkus"
+          },
+          {
+            "name": "reviewRows",
+            "type": "any",
+            "label": "reviewRows"
+          },
+          {
+            "name": "truncated",
+            "type": "any",
+            "label": "truncated"
+          },
+          {
+            "name": "nextOffset",
+            "type": "any",
+            "label": "nextOffset"
+          },
+          {
+            "name": "budgetLimited",
+            "type": "any",
+            "label": "budgetLimited"
+          },
+          {
+            "name": "csvUrl",
+            "type": "any",
+            "label": "csvUrl"
+          },
+          {
+            "name": "jsonUrl",
+            "type": "any",
+            "label": "jsonUrl"
+          },
+          {
+            "name": "runId",
+            "type": "any",
+            "label": "runId"
+          }
+        ]
+      }
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": true,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": []
+  }
+}
