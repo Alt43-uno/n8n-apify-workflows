@@ -6,6 +6,10 @@ const { join } = require('node:path');
 const budgets = { prices: 0.02, pdf: 0.03, rss: 0.01, video: 0.024, zip: 0.02 };
 const flow = key => JSON.parse(readFileSync(join(__dirname, '..', 'flows', key, 'workflow.json'), 'utf8'));
 const input = json => ({ first: () => ({ json }), all: () => [{ json }] });
+const wrappedResponses = new Set([
+  'Fetch changed rows', 'Extract pages with Apify', 'Read new entries',
+  'Extract scenes in Apify', 'Build ZIP in Apify',
+]);
 
 // Only execute the checked-in Code nodes. HTTP requests are never executed.
 function call(key, name, json, references = {}, state = {}) {
@@ -40,6 +44,10 @@ for (const [key, budget] of Object.entries(budgets)) {
       assert.equal(p.authentication, 'genericCredentialType');
       assert.equal(p.genericAuthType, 'httpHeaderAuth');
       assert.equal(p.options.redirect.redirect.followRedirects, false);
+      // Keep arrays in one item under json.body, including an empty result.
+      const response = p.options.response.response;
+      assert.equal(response.responseFormat, 'json');
+      assert.equal(response.fullResponse ?? false, wrappedResponses.has(n.name), n.name);
       assert.ok(!n.retryOnFail);
       if (p.method === 'POST') {
         posts++;

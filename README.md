@@ -45,6 +45,8 @@ All five workflows were imported into n8n 2.50.22 and exported again with their 
 
 Run `node --test tests/templates.test.cjs` with Node.js 22 or newer to check the exports locally. The tests require no account, network or installed packages. They check graph connections, sample outputs, cost limits and credential handling.
 
+See [how we tested response handling with n8n-MCP](tests/validation.md) for an example of a configuration that passes graph validation but fails at execution time.
+
 For a bug report, include your n8n version, the node name and a minimal fictional example. Remove tokens, real inputs, execution logs and signed URLs.
 
 [n8n import guide](https://docs.n8n.io/workflows/export-import/) · [Apify API authentication](https://docs.apify.com/api/v2#authentication) · [Actor catalog](https://apify.com/mndgns)
