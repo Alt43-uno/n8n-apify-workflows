@@ -1,0 +1,209 @@
+{
+  "name": "Turn a video ad into a storyboard with timestamps",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "d1b51ba2-1132-4031-8d8c-7f12ee9547e4",
+      "name": "Start manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"videoUrl\": \"demo\",\n  \"mode\": \"scenes\",\n  \"maxFrames\": 12,\n  \"sceneThreshold\": 0.16\n}",
+        "options": {}
+      },
+      "id": "f381f467-c1e2-4ca4-bc9b-be7ba233e8d7",
+      "name": "Choose video",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const requests = $input.all();\nif (requests.length !== 1) {\n  throw new Error('Send one configuration per execution to keep a single spending cap.');\n}\nconst config = requests[0].json;\nfunction isDirect(value) {\n  return typeof value === 'string' &&\n    /^https:\\/\\/[^\\s/?#:@\\\\]+(?::443)?(?:[/?#][^\\s\\\\]*)?$/i.test(value) &&\n    !/[?&](?:token|access_token|api_key|key|signature|x-amz-signature)=/i.test(value);\n}\nconst {videoUrl, mode, maxFrames, sceneThreshold} = config;\nif (videoUrl !== 'demo' && !isDirect(videoUrl)) {\n  throw new Error('Use demo or a direct public HTTPS video link without credentials.');\n}\nif (mode !== 'scenes') {\n  throw new Error('Keep mode set to scenes for this storyboard.');\n}\nif (!Number.isInteger(maxFrames) || maxFrames < 1 || maxFrames > 12) {\n  throw new Error('Choose an integer from 1 to 12 for maxFrames.');\n}\nif (!Number.isFinite(sceneThreshold) || sceneThreshold < 0.03 || sceneThreshold > 0.8) {\n  throw new Error('Choose a sceneThreshold from 0.03 to 0.8.');\n}\nreturn [{json: {videoUrl, mode, maxFrames, sceneThreshold}}];"
+      },
+      "id": "222f372e-15b1-481e-b715-0ab52d0fee79",
+      "name": "Check clip settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/mndgns~video-shot-sheet/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "maxTotalChargeUsd",
+              "value": "0.024"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json",
+              "fullResponse": true
+            }
+          },
+          "timeout": 280000
+        }
+      },
+      "id": "be9c82b6-359f-42d9-8e5f-b36e15ac52e0",
+      "name": "Extract scenes in Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        260
+      ],
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const response = $input.all().map(item => item.json);\nconst rows = response.length === 1 && Array.isArray(response[0].body)\n  ? response[0].body : response;\nif (!rows.length || rows.some(row => !Number.isInteger(row.index) || row.index < 1)) {\n  throw new Error('No usable dataset rows. Check the Apify run, input and charge limit before retrying.');\n}\nrows.sort((a, b) => a.index - b.index);\nif (rows.some((row, i) => row.index !== i + 1)) {\n  throw new Error('Dataset indexes are incomplete. Inspect the run in Apify.');\n}\nfunction storageLink(value) {\n  if (typeof value !== 'string' || !/^https:\\/\\/api\\.apify\\.com\\/v2\\/key-value-stores\\/[^\\s]+$/i.test(value)\n      || /[?&](?:token|access_token|api_key)=/i.test(value)) {\n    throw new Error('Unexpected storage link. Open the output directly in Apify.');\n  }\n  return value;\n}\nreturn rows.map(row => {\n  if (typeof row.timecode !== 'string' ||\n      ![row.startSeconds, row.endSeconds, row.durationSeconds].every(Number.isFinite) ||\n      row.startSeconds < 0 || row.endSeconds < row.startSeconds || row.durationSeconds < 0) {\n    throw new Error('Missing timing data. Inspect the Actor dataset.');\n  }\n  return {json: {\n    shot: row.index,\n    timecode: row.timecode,\n    durationSeconds: row.durationSeconds,\n    startsInFirst3s: row.startSeconds < 3,\n    startSeconds: row.startSeconds,\n    endSeconds: row.endSeconds,\n    imageUrl: storageLink(row.imageUrl),\n    sheetUrl: storageLink(row.sheetUrl),\n    markersUrl: storageLink(row.markersUrl),\n    archiveUrl: storageLink(row.archiveUrl)\n  }};\n});"
+      },
+      "id": "7a21b55a-e199-4876-92ea-7202e3f03f74",
+      "name": "Review storyboard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 1 · Choose a clip\nStart with the six-second demo. For your own clip, edit **Choose video** and replace demo with a direct public HTTPS file URL. Limit the clip to 48 MiB and 180 seconds.",
+        "width": 395,
+        "height": 210,
+        "color": 5
+      },
+      "id": "e8239c2f-fc64-49a6-b8e5-a4a76e37ca53",
+      "name": "Guide 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -98,
+        -18
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 2 · Connect Apify and run\nSelect your Header Auth credential in **Extract scenes in Apify**. The four-frame demo costs $0.008 at the base rate. The request caps Actor charges at $0.024.",
+        "width": 395,
+        "height": 210,
+        "color": 4
+      },
+      "id": "b0f699c7-450a-4680-aab7-2247558c0435",
+      "name": "Guide 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        322,
+        -18
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 3 · Inspect the shots\nOpen the final node in **Table** view. Use sheetUrl for a visual index, archiveUrl for all frames and markersUrl for edit points. Keep these temporary links private.",
+        "width": 395,
+        "height": 210,
+        "color": 6
+      },
+      "id": "d13587a7-acd6-4675-ad38-4dad467fed5a",
+      "name": "Guide 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        742,
+        -18
+      ]
+    }
+  ],
+  "connections": {
+    "Start manually": {
+      "main": [
+        [
+          {
+            "node": "Choose video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose video": {
+      "main": [
+        [
+          {
+            "node": "Check clip settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check clip settings": {
+      "main": [
+        [
+          {
+            "node": "Extract scenes in Apify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract scenes in Apify": {
+      "main": [
+        [
+          {
+            "node": "Review storyboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  },
+  "pinData": {}
+}

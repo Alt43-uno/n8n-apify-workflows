@@ -1,0 +1,7 @@
+.env*
+node_modules/
+.n8n/
+*.log
+*.zip
+*credentials*.json
+*execution*.json
